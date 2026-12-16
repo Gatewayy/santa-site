@@ -1,0 +1,222 @@
+// santa.gatewayy.net page extras, served as /app.js: the sky map with Santa's sleigh, the practice flight and the
+// optional festive music. The map is a picture of what the page already says in words (canvas is aria-hidden; the
+// caption under it is ordinary text). The music is our own Web Audio playing of public-domain carols, never
+// started without a click. Honors prefers-reduced-motion (the map redraws a few times a second at most, no twinkle).
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const sec = $("sky-sec"), canvas = $("sky"), cap = $("sky-cap");
+  if (!sec || !canvas || !canvas.getContext) return;
+  sec.hidden = false;
+  const ctx = canvas.getContext("2d");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const tz = sec.dataset.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const preview = sec.dataset.at ? Date.parse(sec.dataset.at) : null;
+  const toRad = Math.PI / 180, MIN = 60e3;
+
+  // ---- Route (same model as src/route.js) ----------------------------------------------------------------
+  let R = null;
+  const miles = (a, b) => { const p1 = a.lat * toRad, p2 = b.lat * toRad, dl = (b.lon - a.lon) * toRad; const x = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * 3958.8 * Math.asin(Math.min(1, Math.sqrt(x))); };
+  function along(a, b, f) {
+    const p1 = a.lat * toRad, l1 = a.lon * toRad, p2 = b.lat * toRad, l2 = b.lon * toRad, d = miles(a, b) / 3958.8;
+    if (d < 1e-9) return { lat: a.lat, lon: a.lon };
+    const A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2), y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2), z = A * Math.sin(p1) + B * Math.sin(p2);
+    return { lat: Math.atan2(z, Math.hypot(x, y)) / toRad, lon: Math.atan2(y, x) / toRad };
+  }
+  const POLE = { lat: 90, lon: 0, place: "the North Pole" };
+  function where(t) {
+    const s = R.stops;
+    if (t < R.liftoff) return { ...POLE, phase: "before", done: 0 };
+    if (t >= R.landing) return { ...POLE, phase: "home", done: s.length };
+    if (t < s[0].t) return { ...along(POLE, s[0], (t - R.liftoff) / (s[0].t - R.liftoff)), phase: "flying", from: POLE, to: s[0], done: 0 };
+    let lo = 0, hi = s.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s[m].t <= t) lo = m; else hi = m - 1; }
+    const cur = s[lo], next = s[lo + 1], endT = next ? next.t : R.landing, to = next || POLE;
+    const dwell = Math.min(2 * MIN, (endT - cur.t) * 0.4);
+    if (t < cur.t + dwell) return { lat: cur.lat, lon: cur.lon, phase: "delivering", at: cur, done: lo + 1 };
+    return { ...along(cur, to, (t - cur.t - dwell) / (endT - cur.t - dwell)), phase: next ? "flying" : "going-home", from: cur, to, done: lo + 1 };
+  }
+
+  // ---- Drawing -------------------------------------------------------------------------------------------
+  const TOP = 84, BOTTOM = -58; // latitudes shown
+  let W = 0, H = 0, dpr = 1, land = null;
+  const X = (lon) => ((lon + 180) / 360) * W;
+  const Y = (lat) => Math.max(H * 0.035, ((TOP - lat) / (TOP - BOTTOM)) * H);
+  const stars = Array.from({ length: 140 }, (_, i) => ({ x: (Math.sin(i * 12.9898) * 43758.5453) % 1, y: (Math.sin(i * 78.233) * 12345.678) % 1, r: 0.4 + ((i * 7) % 5) / 6, p: i }));
+  function size() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth || 600;
+    W = Math.round(w * dpr); H = Math.round(W / 2);
+    canvas.width = W; canvas.height = H;
+    land = document.createElement("canvas"); land.width = W; land.height = H;
+    const lc = land.getContext("2d"), L = window.SANTA_LAND;
+    lc.fillStyle = "#3b5f94";
+    const cell = (L.step / 360) * W, r = Math.max(0.8, cell * 0.33);
+    for (let row = 0; row < L.h; row++) {
+      const lat = 90 - (row + 0.5) * L.step;
+      if (lat > TOP || lat < BOTTOM) continue;
+      for (let col = 0; col < L.w; col++) {
+        const i = row * L.w + col;
+        if (!((parseInt(L.hex[i >> 2], 16) >> (3 - (i & 3))) & 1)) continue;
+        lc.beginPath(); lc.arc(X(-180 + (col + 0.5) * L.step), Y(lat), r, 0, 7); lc.fill();
+      }
+    }
+  }
+  function sleigh(x, y, ang, s, glow) {
+    ctx.save(); ctx.translate(x, y);
+    const flip = Math.cos(ang) < 0; // keep him upright
+    ctx.rotate(flip ? ang + Math.PI : ang); if (flip) ctx.scale(-1, 1);
+    // reindeer in a line ahead, Rudolph in front
+    for (let k = 3; k >= 1; k--) { ctx.fillStyle = "#b07a45"; ctx.beginPath(); ctx.ellipse(s * (1.2 + k * 1.1), -s * 0.15, s * 0.42, s * 0.22, 0, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = "rgba(255,230,170,.6)"; ctx.lineWidth = Math.max(1, s * 0.08); ctx.beginPath(); ctx.moveTo(s * 0.6, -s * 0.1); ctx.lineTo(s * 4.4, -s * 0.15); ctx.stroke();
+    const nx = s * 4.75, ny = -s * 0.22;
+    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, s * (1.2 + glow * 0.5)); g.addColorStop(0, "rgba(255,70,70,.95)"); g.addColorStop(1, "rgba(255,70,70,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nx, ny, s * (1.2 + glow * 0.5), 0, 7); ctx.fill();
+    ctx.fillStyle = "#ff4646"; ctx.beginPath(); ctx.arc(nx, ny, s * 0.17, 0, 7); ctx.fill();
+    // sleigh body, runner, sack and Santa
+    ctx.strokeStyle = "#f3c94f"; ctx.lineWidth = Math.max(1, s * 0.12);
+    ctx.beginPath(); ctx.moveTo(-s * 1.1, s * 0.55); ctx.lineTo(s * 0.7, s * 0.55); ctx.quadraticCurveTo(s * 1.05, s * 0.5, s * 1.0, s * 0.2); ctx.stroke();
+    ctx.fillStyle = "#d4223a"; ctx.beginPath(); ctx.moveTo(-s, -s * 0.2); ctx.lineTo(s * 0.6, -s * 0.05); ctx.quadraticCurveTo(s * 0.75, s * 0.4, s * 0.2, s * 0.42); ctx.lineTo(-s * 0.9, s * 0.42); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#6b4a2b"; ctx.beginPath(); ctx.arc(-s * 0.65, -s * 0.35, s * 0.42, 0, 7); ctx.fill();
+    ctx.fillStyle = "#e23b4e"; ctx.beginPath(); ctx.arc(s * 0.05, -s * 0.38, s * 0.3, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s * 0.17, -s * 0.3, s * 0.16, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  let lastPos = null, lastAng = 0;
+  function draw(t, frame) {
+    if (!R || !W) return;
+    const w = where(t);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#040b1a"); g.addColorStop(1, "#132a52");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (const st of stars) { const a = calm ? 0.55 : 0.35 + 0.35 * Math.sin(frame / 40 + st.p); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(Math.abs(st.x) * W, Math.abs(st.y) * H * 0.9, st.r * dpr, st.r * dpr); }
+    ctx.drawImage(land, 0, 0);
+    // places already visited glow gold; the latest few brightest
+    const done = w.done || 0, s = R.stops;
+    for (let i = 0; i < done; i++) { const p = s[i], recent = done - i <= 12; ctx.fillStyle = recent ? "rgba(255,215,110,.95)" : "rgba(255,210,120,.55)"; const r = (recent ? 2.2 : 1.3) * dpr; ctx.fillRect(X(p.lon) - r / 2, Y(p.lat) - r / 2, r, r); }
+    // trail through the last stops
+    ctx.strokeStyle = "rgba(255,200,120,.55)"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+    let prev = null;
+    for (const p of [...s.slice(Math.max(0, done - 14), done), w]) {
+      const x = X(p.lon), y = Y(p.lat);
+      if (prev && Math.abs(p.lon - prev.lon) < 180) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      prev = p;
+    }
+    ctx.stroke();
+    // the North Pole
+    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = `${12 * dpr}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("North Pole", X(0), H * 0.035 + 14 * dpr);
+    const x = X(w.lon), y = Y(w.lat);
+    // Face the way he's going: along the current leg (or, between stops, toward the next one).
+    const a = w.from || w.at || null, b = w.to || (w.at ? s[w.done] : null);
+    if (a && b && Math.abs(b.lon - a.lon) < 180 && (a.lat !== b.lat || a.lon !== b.lon)) lastAng = Math.atan2(Y(b.lat) - Y(a.lat), X(b.lon) - X(a.lon));
+    else if (lastPos && Math.hypot(x - lastPos.x, y - lastPos.y) > 0.3 && Math.abs(x - lastPos.x) < W / 2) lastAng = Math.atan2(y - lastPos.y, x - lastPos.x);
+    lastPos = { x, y };
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, W / 22); halo.addColorStop(0, "rgba(255,240,200,.35)"); halo.addColorStop(1, "rgba(255,240,200,0)");
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, W / 22, 0, 7); ctx.fill();
+    sleigh(x, y, w.phase === "before" || w.phase === "home" ? 0 : lastAng, Math.max(8, W / 70), calm ? 0.5 : (Math.sin(frame / 8) + 1) / 2);
+    return w;
+  }
+
+  // ---- Caption and timing ---------------------------------------------------------------------------------
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", weekday: "long" });
+  const when = (t) => fmt.format(t).replace("AM", "a.m.").replace("PM", "p.m.");
+  let practice = null, frame = 0, lastCap = "";
+  function words(w) {
+    if (w.phase === "before") return "Santa's sleigh is parked at the North Pole.";
+    if (w.phase === "home") return "Santa's sleigh is back at the North Pole.";
+    if (w.phase === "delivering") return `Santa's sleigh is over ${w.at.place}.`;
+    if (w.phase === "going-home") return "Santa's sleigh is heading home to the North Pole.";
+    return `Santa's sleigh is flying toward ${w.to.place}.`;
+  }
+  function tick() {
+    frame++;
+    const now = Date.now();
+    let t = preview || now;
+    if (practice) {
+      const f = (now - practice.start) / practice.ms;
+      if (f >= 1) stopPractice(); else t = R.liftoff - 10 * MIN + f * (R.landing - R.liftoff + 20 * MIN);
+    }
+    const w = draw(t, frame);
+    if (w) {
+      const text = (practice ? `Practice flight, ${when(t)} your time. ` : "") + words(w);
+      if (text !== lastCap && (!practice || frame % (calm ? 4 : 15) === 0)) { cap.textContent = text; lastCap = text; }
+    }
+  }
+  let timer = null;
+  function loop() { tick(); timer = calm ? setTimeout(loop, practice ? 250 : 30000) : requestAnimationFrame(loop); }
+  const pbtn = $("practice");
+  function stopPractice() { practice = null; pbtn.textContent = "Watch a practice flight"; pbtn.setAttribute("aria-pressed", "false"); }
+  pbtn.addEventListener("click", () => {
+    if (practice) { stopPractice(); return; }
+    practice = { start: Date.now(), ms: 75000 };
+    pbtn.textContent = "Stop the practice flight"; pbtn.setAttribute("aria-pressed", "true");
+    if (calm) { clearTimeout(timer); loop(); }
+  });
+
+  // ---- Music: our own playing of public-domain carols ------------------------------------------------------
+  const NOTE = (n) => { const m = /^([A-G])(#?)(\d)$/.exec(n); const s = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); return 440 * 2 ** ((s + (+m[3] + 1) * 12 - 69) / 12); };
+  const seq = (str) => str.trim().split(/\s+/).map((x) => { const [n, d] = x.split(":"); return [n, +d]; });
+  const SONGS = [
+    { name: "Jingle Bells", bpm: 150, bells: true, lead: seq(`E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:0.5 E4:4 F4:1 F4:1 F4:1.5 F4:0.5 F4:1 E4:1 E4:1 E4:0.5 E4:0.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2
+      E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:0.5 E4:4 F4:1 F4:1 F4:1.5 F4:0.5 F4:1 E4:1 E4:1 E4:0.5 E4:0.5 G4:1 G4:1 F4:1 D4:1 C4:4`),
+      bass: seq(`C3:2 G2:2 C3:2 G2:2 C3:2 G2:2 C3:2 G2:2 F2:2 C3:2 C3:2 G2:2 G2:2 D3:2 G2:2 B2:2 C3:2 G2:2 C3:2 G2:2 C3:2 G2:2 C3:2 G2:2 F2:2 C3:2 C3:2 A2:2 G2:2 G2:2 C3:4`) },
+    { name: "Deck the Halls", bpm: 120, lead: seq(`G4:1.5 F4:0.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 D4:0.5 E4:0.5 F4:0.5 D4:0.5 E4:1.5 D4:0.5 C4:1 B3:1 C4:2
+      G4:1.5 F4:0.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 D4:0.5 E4:0.5 F4:0.5 D4:0.5 E4:1.5 D4:0.5 C4:1 B3:1 C4:2
+      D4:1.5 E4:0.5 F4:1 D4:1 E4:1.5 F4:0.5 G4:1 D4:1 E4:0.5 F#4:0.5 G4:1 A4:0.5 B4:0.5 C5:1 B4:1 A4:1 G4:2
+      G4:1.5 F4:0.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 A4:0.5 A4:0.5 A4:0.5 A4:0.5 G4:1.5 F4:0.5 E4:1 D4:1 C4:2`),
+      bass: seq(`C3:4 C3:4 G2:4 C3:4 C3:4 C3:4 G2:4 C3:4 G2:4 C3:4 D3:4 G2:4 C3:4 C3:4 F2:4 C3:4`) },
+    { name: "We Wish You a Merry Christmas", bpm: 132, lead: seq(`D4:1 G4:1 G4:0.5 A4:0.5 G4:0.5 F#4:0.5 E4:1 E4:1 E4:1 A4:1 A4:0.5 B4:0.5 A4:0.5 G4:0.5 F#4:1 D4:1 D4:1
+      B4:1 B4:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E4:1 D4:0.5 D4:0.5 E4:1 A4:1 F#4:1 G4:3`),
+      bass: seq(`R:1 G2:3 C3:3 A2:3 D3:3 B2:3 C3:3 D3:3 G2:3`) },
+  ];
+  let ac = null, master = null, playing = false, songI = 0, nextT = 0, li = 0, bi = 0, leadT = 0, bassT = 0, beatT = 0, schedTimer = null;
+  const vol = $("vol"), mbtn = $("music");
+  try { const v = localStorage.getItem("santa-vol"); if (v !== null) vol.value = v; } catch {}
+  const level = () => (vol.value / 100) * 0.35;
+  vol.addEventListener("input", () => { if (master) master.gain.setTargetAtTime(level(), ac.currentTime, 0.05); try { localStorage.setItem("santa-vol", vol.value); } catch {} });
+  function tone(freq, t, dur, type, gain) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.setTargetAtTime(gain * 0.6, t + 0.05, 0.1); g.gain.setTargetAtTime(0, t + dur * 0.9, 0.04);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.3);
+  }
+  let noise = null;
+  function bell(t, gain) {
+    if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * 0.3, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noise; f.type = "highpass"; f.frequency.value = 6500; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + 0.3);
+  }
+  function startSong(t) { li = bi = 0; leadT = bassT = beatT = t; }
+  function schedule() {
+    const song = SONGS[songI], beat = 60 / song.bpm, ahead = ac.currentTime + 0.25;
+    while (li < song.lead.length && leadT < ahead) { const [n, d] = song.lead[li++]; if (n !== "R") tone(NOTE(n), leadT, d * beat, "triangle", 0.5); leadT += d * beat; }
+    while (bi < song.bass.length && bassT < ahead) { const [n, d] = song.bass[bi++]; if (n !== "R") tone(NOTE(n), bassT, d * beat * 0.9, "sine", 0.35); bassT += d * beat; }
+    while (beatT < Math.min(ahead, leadT)) { bell(beatT, song.bells ? 0.18 : 0.06); beatT += song.bells ? beat : beat * 2; }
+    if (li >= song.lead.length && ac.currentTime > leadT - 0.05) { songI = (songI + 1) % SONGS.length; startSong(leadT + 1.2); }
+  }
+  async function play() {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (!master) { master = ac.createGain(); const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5000; master.connect(lp).connect(ac.destination); }
+    await ac.resume();
+    master.gain.setValueAtTime(level(), ac.currentTime);
+    startSong(ac.currentTime + 0.1);
+    schedTimer = setInterval(schedule, 60);
+    playing = true; mbtn.textContent = "Stop the music"; mbtn.setAttribute("aria-pressed", "true");
+  }
+  function stop() {
+    clearInterval(schedTimer); playing = false;
+    if (master) master.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+    setTimeout(() => { if (!playing && ac) ac.suspend(); }, 300);
+    mbtn.textContent = "Play festive music"; mbtn.setAttribute("aria-pressed", "false");
+  }
+  mbtn.addEventListener("click", () => (playing ? stop() : play()));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && playing) stop(); });
+
+  // ---- Start ----------------------------------------------------------------------------------------------
+  const year = sec.dataset.year;
+  fetch(`/api/route?year=${year}`).then((r) => r.json()).then((d) => {
+    R = { liftoff: Date.parse(d.liftoff), landing: Date.parse(d.landing), stops: d.stops.map(([t, lat, lon, place]) => ({ t: Date.parse(d.liftoff) + t * 1000, lat, lon, place })) };
+    size(); loop();
+    let rt = null; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(size, 150); });
+  }).catch(() => { cap.textContent = "The map couldn't load. Everything it shows is in the words above."; });
+})();

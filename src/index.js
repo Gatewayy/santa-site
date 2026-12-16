@@ -7,6 +7,18 @@ import { report, briefText } from "./report.js";
 import { page } from "./page.js";
 import ROBOTS from "./robots.txt";
 import LLMS from "./llms.txt";
+import APP from "./app.js.txt";
+import { LAND } from "./land.js";
+import { night, seasonYear } from "./route.js";
+
+// /app.js: the map, practice flight and music (src/app.js.txt) with the land mask in front of it.
+const APP_JS = `window.SANTA_LAND=${JSON.stringify(LAND)};\n${APP}`;
+// /api/route: one year's stops for the map, times in seconds after liftoff.
+function routeJson(year) {
+  const n = night(year);
+  return JSON.stringify({ year, liftoff: new Date(n.liftoff).toISOString(), landing: new Date(n.landing).toISOString(),
+    stops: n.stops.map((s) => [Math.round((s.t - n.liftoff) / 1000), s.lat, s.lon, s.place]) });
+}
 
 const SITE = "https://santa.gatewayy.net";
 const HOME = { name: "Springfield, Missouri", lat: 37.209, lon: -93.292, tz: "America/Chicago" };
@@ -66,6 +78,12 @@ export default {
     if (p === "/llms.txt") return text(LLMS, 200, 3600);
     if (p === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url><url><loc>${SITE}/brief</loc></url><url><loc>${SITE}/llms.txt</loc></url></urlset>\n`, { headers: { "Content-Type": "application/xml" } });
     if (p === "/favicon.ico") return new Response(null, { status: 204 });
+    if (p === "/app.js") return new Response(APP_JS, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+    if (p === "/api/route") {
+      const y = +url.searchParams.get("year") || seasonYear(Date.now());
+      if (y < 2000 || y > 2100) return text("Use year=YYYY.\n", 400);
+      return new Response(routeJson(y), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" } });
+    }
     if (!["/", "/index.html", "/brief", "/api/brief", "/api/santa"].includes(p)) return text("Not found. Try / or /brief.\n", 404, 3600);
     if (req.method !== "GET" && req.method !== "HEAD") return text("Use GET.\n", 405);
     const w = await where(req, url), { t, preview } = instant(url);
