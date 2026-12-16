@@ -26,7 +26,7 @@ footer.sf{margin-top:3rem;padding-bottom:2rem;border-top:1px solid var(--line)}f
 .snow{letter-spacing:.3rem;color:var(--muted)}
 figure.sky{margin:.6rem 0}figure.sky canvas{display:block;width:100%;aspect-ratio:2/1;border-radius:12px;border:1px solid var(--line);background:#071225}
 figure.sky figcaption{margin-top:.4rem;font-weight:600}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
-.vol{display:flex;gap:.5rem;align-items:center;font-weight:400}button[aria-pressed=true]{background:var(--green);border-color:var(--green)}`;
+.seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left-width:0}button:disabled{opacity:.5;cursor:default}.vol{display:flex;gap:.5rem;align-items:center;font-weight:400}button[aria-pressed=true]{background:var(--green);border-color:var(--green)}`;
 
 // The "right now" card. The page script builds the same markup from /api/santa (keep the two in step).
 export function nowHtml(r) {
@@ -66,8 +66,9 @@ ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
 <section id="sky-sec" aria-labelledby="sky-h" hidden data-tz="${esc(r.place.tz)}" data-year="${r.year}"${r.preview ? ` data-at="${esc(r.at)}"` : ""}>
 <h2 id="sky-h">Santa's sky map</h2>
 <figure class="sky"><canvas id="sky" aria-hidden="true"></canvas><figcaption id="sky-cap">Loading the map.</figcaption></figure>
+<div class="sky-ctl"><div class="seg" role="group" aria-label="Map view"><button type="button" id="cam-world" aria-pressed="true">Whole world</button><button type="button" id="cam-follow" aria-pressed="false">Follow Santa</button></div><div class="seg" role="group" aria-label="Zoom"><button type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div></div>
 <div class="sky-ctl"><button type="button" id="practice" aria-pressed="false">Watch a practice flight</button><button type="button" id="music" aria-pressed="false">Play festive music</button><label class="vol" for="vol">Music volume <input type="range" id="vol" min="0" max="100" value="40"></label></div>
-<p class="small">A picture of Santa's sleigh crossing the world, with the places he's visited lit in gold. The practice flight shows the whole night in about a minute. The music is Jingle Bells, Deck the Halls and We Wish You a Merry Christmas, played by this page; it only starts when you choose it, and Escape stops it.</p>
+<p class="small">A picture of Santa's sleigh crossing the world, with the places he's visited lit in gold and presents tossed out at each stop. Follow Santa zooms in and keeps the sleigh in the middle, with the names of the places around him. The practice flight shows the whole night in about a minute. The music is Jingle Bells, Deck the Halls and We Wish You a Merry Christmas, played by this page; it only starts when you choose it, and Escape stops it.</p>
 </section>
 
 <h2 id="you-h">When will Santa reach you?</h2>
@@ -129,6 +130,6 @@ ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
   setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
 })();
 </script>
-<script src="/app.js?v=1" defer></script>
+<script src="/app.js?v=2" defer></script>
 </body></html>`;
 }

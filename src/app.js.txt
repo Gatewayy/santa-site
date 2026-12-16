@@ -1,6 +1,6 @@
 // santa.gatewayy.net page extras, served as /app.js: the sky map with Santa's sleigh, the practice flight and the
 // optional festive music. The map is a picture of what the page already says in words (canvas is aria-hidden; the
-// caption under it is ordinary text). The music is our own Web Audio playing of public-domain carols, never
+// caption under it is ordinary text). Follow Santa zooms in on the sleigh; presents fly out at each stop. The music is our own Web Audio playing of public-domain carols, never
 // started without a click. Honors prefers-reduced-motion (the map redraws a few times a second at most, no twinkle).
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -38,42 +38,77 @@
   }
 
   // ---- Drawing -------------------------------------------------------------------------------------------
-  const TOP = 84, BOTTOM = -58; // latitudes shown
-  let W = 0, H = 0, dpr = 1, land = null;
-  const X = (lon) => ((lon + 180) / 360) * W;
-  const Y = (lat) => Math.max(H * 0.035, ((TOP - lat) / (TOP - BOTTOM)) * H);
-  const stars = Array.from({ length: 140 }, (_, i) => ({ x: (Math.sin(i * 12.9898) * 43758.5453) % 1, y: (Math.sin(i * 78.233) * 12345.678) % 1, r: 0.4 + ((i * 7) % 5) / 6, p: i }));
+  // A camera over a flat world map: "Whole world" (zoom 1) or "Follow Santa" (zoomed in, keeps the sleigh in the
+  // middle, like Follow ISS on iss.gatewayy.net). Longitudes wrap, so he can cross the date line in the middle.
+  const TOP = 84, BOTTOM = -58, MIDLAT = (TOP + BOTTOM) / 2; // latitudes shown at zoom 1
+  let W = 0, H = 0, dpr = 1, land = null, kx = 1, ky = 1;
+  const cam = { lon: 0, lat: MIDLAT, zoom: 1 }, goal = { zoom: 1 };
+  let view = "world";
+  const wrap = (d) => ((d + 540) % 360) - 180;
+  const SX = (lon) => W / 2 + wrap(lon - cam.lon) * kx * cam.zoom;
+  const SY = (lat) => H / 2 + (cam.lat - Math.min(lat, TOP + 5)) * ky * cam.zoom;
+  const L = () => window.SANTA_LAND;
+  const stars = Array.from({ length: 160 }, (_, i) => ({ x: Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1), y: Math.abs((Math.sin(i * 78.233) * 12345.678) % 1), r: 0.4 + ((i * 7) % 5) / 6, p: i }));
+  const landBits = [];
   function size() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = canvas.clientWidth || 600;
     W = Math.round(w * dpr); H = Math.round(W / 2);
     canvas.width = W; canvas.height = H;
+    kx = W / 360; ky = H / (TOP - BOTTOM);
+    if (!landBits.length) { const l = L(); for (let row = 0; row < l.h; row++) for (let col = 0; col < l.w; col++) { const i = row * l.w + col; if ((parseInt(l.hex[i >> 2], 16) >> (3 - (i & 3))) & 1) landBits.push([90 - (row + 0.5) * l.step, -180 + (col + 0.5) * l.step]); } }
+    // The whole-world picture is drawn once; zoomed views draw only the dots on screen each frame.
     land = document.createElement("canvas"); land.width = W; land.height = H;
-    const lc = land.getContext("2d"), L = window.SANTA_LAND;
-    lc.fillStyle = "#3b5f94";
-    const cell = (L.step / 360) * W, r = Math.max(0.8, cell * 0.33);
-    for (let row = 0; row < L.h; row++) {
-      const lat = 90 - (row + 0.5) * L.step;
-      if (lat > TOP || lat < BOTTOM) continue;
-      for (let col = 0; col < L.w; col++) {
-        const i = row * L.w + col;
-        if (!((parseInt(L.hex[i >> 2], 16) >> (3 - (i & 3))) & 1)) continue;
-        lc.beginPath(); lc.arc(X(-180 + (col + 0.5) * L.step), Y(lat), r, 0, 7); lc.fill();
-      }
+    const keep = { ...cam }; Object.assign(cam, { lon: 0, lat: MIDLAT, zoom: 1 });
+    dots(land.getContext("2d"));
+    Object.assign(cam, keep);
+  }
+  function dots(c) {
+    const r = Math.max(0.8, Math.min(5 * dpr, (L().step * kx * cam.zoom) * 0.3));
+    c.fillStyle = "#3b5f94"; c.beginPath();
+    for (const [lat, lon] of landBits) {
+      if (lat > TOP + 4 || lat < BOTTOM - 4) continue;
+      const x = SX(lon), y = SY(lat);
+      if (x < -r || x > W + r || y < -r || y > H + r) continue;
+      c.moveTo(x + r, y); c.arc(x, y, r, 0, 7);
+    }
+    c.fill();
+  }
+  // Presents tossed from the sleigh: they stay where they were dropped on the map and fall a little way.
+  const gifts = [];
+  const GIFT_COLORS = [["#d4223a", "#f3c94f"], ["#1f8a4c", "#ffffff"], ["#f3c94f", "#d4223a"], ["#3a78d8", "#f3c94f"], ["#ffffff", "#d4223a"]];
+  function toss(lat, lon, n) {
+    if (calm) return;
+    for (let i = 0; i < n && gifts.length < 70; i++) gifts.push({ lat, lon, dx: 0, dy: 0, vx: (Math.random() - 0.5) * 1.6, vy: -1.2 - Math.random() * 1.2, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.2, life: 1, c: GIFT_COLORS[(Math.random() * GIFT_COLORS.length) | 0] });
+  }
+  function drawGifts(sz) {
+    for (let i = gifts.length - 1; i >= 0; i--) {
+      const g = gifts[i];
+      g.vy += 0.09; g.dx += g.vx; g.dy += g.vy; g.rot += g.vr; g.life -= 0.012;
+      if (g.life <= 0) { gifts.splice(i, 1); continue; }
+      const x = SX(g.lon) + g.dx * dpr, y = SY(g.lat) + g.dy * dpr, s = sz * 0.45;
+      ctx.save(); ctx.globalAlpha = Math.min(1, g.life * 1.5); ctx.translate(x, y); ctx.rotate(g.rot);
+      ctx.fillStyle = g.c[0]; ctx.fillRect(-s, -s, 2 * s, 2 * s);
+      ctx.fillStyle = g.c[1]; ctx.fillRect(-s * 0.18, -s, s * 0.36, 2 * s); ctx.fillRect(-s, -s * 0.18, 2 * s, s * 0.36);
+      ctx.beginPath(); ctx.arc(-s * 0.3, -s * 1.1, s * 0.3, 0, 7); ctx.arc(s * 0.3, -s * 1.1, s * 0.3, 0, 7); ctx.fill();
+      ctx.restore();
     }
   }
+  // Rudolph's nose: a steady glow with a quick double blink every few seconds (steady for reduced motion).
+  const nose = (f) => { if (calm) return 0.7; const k = f % 150; return k < 6 || (k > 12 && k < 18) ? 0.15 : 0.75 + 0.25 * Math.sin(f / 7); };
   function sleigh(x, y, ang, s, glow) {
     ctx.save(); ctx.translate(x, y);
     const flip = Math.cos(ang) < 0; // keep him upright
     ctx.rotate(flip ? ang + Math.PI : ang); if (flip) ctx.scale(-1, 1);
-    // reindeer in a line ahead, Rudolph in front
-    for (let k = 3; k >= 1; k--) { ctx.fillStyle = "#b07a45"; ctx.beginPath(); ctx.ellipse(s * (1.2 + k * 1.1), -s * 0.15, s * 0.42, s * 0.22, 0, 0, 7); ctx.fill(); }
+    for (let k = 3; k >= 1; k--) {
+      ctx.fillStyle = "#b07a45"; ctx.beginPath(); ctx.ellipse(s * (1.2 + k * 1.1), -s * 0.15, s * 0.42, s * 0.22, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#7a5230"; ctx.lineWidth = Math.max(1, s * 0.07); ctx.beginPath(); ctx.moveTo(s * (1.5 + k * 1.1), -s * 0.3); ctx.lineTo(s * (1.62 + k * 1.1), -s * 0.62); ctx.stroke();
+    }
     ctx.strokeStyle = "rgba(255,230,170,.6)"; ctx.lineWidth = Math.max(1, s * 0.08); ctx.beginPath(); ctx.moveTo(s * 0.6, -s * 0.1); ctx.lineTo(s * 4.4, -s * 0.15); ctx.stroke();
-    const nx = s * 4.75, ny = -s * 0.22;
-    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, s * (1.2 + glow * 0.5)); g.addColorStop(0, "rgba(255,70,70,.95)"); g.addColorStop(1, "rgba(255,70,70,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nx, ny, s * (1.2 + glow * 0.5), 0, 7); ctx.fill();
-    ctx.fillStyle = "#ff4646"; ctx.beginPath(); ctx.arc(nx, ny, s * 0.17, 0, 7); ctx.fill();
-    // sleigh body, runner, sack and Santa
+    const nx = s * 4.75, ny = -s * 0.22, gr = s * (0.6 + glow * 1.4);
+    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, gr); g.addColorStop(0, `rgba(255,60,60,${0.35 + glow * 0.6})`); g.addColorStop(1, "rgba(255,60,60,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nx, ny, gr, 0, 7); ctx.fill();
+    ctx.fillStyle = glow > 0.3 ? "#ff4646" : "#8a2b2b"; ctx.beginPath(); ctx.arc(nx, ny, s * 0.17, 0, 7); ctx.fill();
     ctx.strokeStyle = "#f3c94f"; ctx.lineWidth = Math.max(1, s * 0.12);
     ctx.beginPath(); ctx.moveTo(-s * 1.1, s * 0.55); ctx.lineTo(s * 0.7, s * 0.55); ctx.quadraticCurveTo(s * 1.05, s * 0.5, s * 1.0, s * 0.2); ctx.stroke();
     ctx.fillStyle = "#d4223a"; ctx.beginPath(); ctx.moveTo(-s, -s * 0.2); ctx.lineTo(s * 0.6, -s * 0.05); ctx.quadraticCurveTo(s * 0.75, s * 0.4, s * 0.2, s * 0.42); ctx.lineTo(-s * 0.9, s * 0.42); ctx.closePath(); ctx.fill();
@@ -82,40 +117,75 @@
     ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s * 0.17, -s * 0.3, s * 0.16, 0, 7); ctx.fill();
     ctx.restore();
   }
-  let lastPos = null, lastAng = 0;
+  let lastPos = null, lastAng = 0, lastDone = -1;
   function draw(t, frame) {
     if (!R || !W) return;
-    const w = where(t);
+    const w = where(t), s = R.stops;
+    // camera: ease toward the sleigh (or the world view)
+    const tgt = view === "follow" ? { lon: w.lon, lat: Math.max(BOTTOM + 10, Math.min(TOP - 8, w.lat)) } : { lon: 0, lat: MIDLAT };
+    const ease = calm ? 1 : 0.12;
+    cam.zoom += (goal.zoom - cam.zoom) * ease;
+    if (Math.abs(goal.zoom - cam.zoom) < 0.01) cam.zoom = goal.zoom;
+    // follow closely (a practice flight moves fast); jump straight there after a long hop
+    const ce = view === "follow" ? (practice ? 0.6 : 0.25) : ease;
+    if (Math.abs(wrap(tgt.lon - cam.lon)) * kx * cam.zoom > W * 0.6 || calm) { cam.lon = tgt.lon; cam.lat = tgt.lat; }
+    else { cam.lon = wrap(cam.lon + wrap(tgt.lon - cam.lon) * ce); cam.lat += (tgt.lat - cam.lat) * ce; }
+    if (cam.zoom <= 1.001) { cam.zoom = 1; if (view === "world") { cam.lon = 0; cam.lat = MIDLAT; } }
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#040b1a"); g.addColorStop(1, "#132a52");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    for (const st of stars) { const a = calm ? 0.55 : 0.35 + 0.35 * Math.sin(frame / 40 + st.p); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(Math.abs(st.x) * W, Math.abs(st.y) * H * 0.9, st.r * dpr, st.r * dpr); }
-    ctx.drawImage(land, 0, 0);
-    // places already visited glow gold; the latest few brightest
-    const done = w.done || 0, s = R.stops;
-    for (let i = 0; i < done; i++) { const p = s[i], recent = done - i <= 12; ctx.fillStyle = recent ? "rgba(255,215,110,.95)" : "rgba(255,210,120,.55)"; const r = (recent ? 2.2 : 1.3) * dpr; ctx.fillRect(X(p.lon) - r / 2, Y(p.lat) - r / 2, r, r); }
-    // trail through the last stops
+    for (const st of stars) { const a = calm ? 0.55 : 0.35 + 0.35 * Math.sin(frame / 40 + st.p); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(st.x * W, st.y * H * 0.95, st.r * dpr, st.r * dpr); }
+    if (cam.zoom === 1 && cam.lon === 0 && cam.lat === MIDLAT) ctx.drawImage(land, 0, 0); else dots(ctx);
+    const done = w.done || 0, z = Math.sqrt(cam.zoom);
+    for (let i = 0; i < done; i++) {
+      const p = s[i], x = SX(p.lon), y = SY(p.lat);
+      if (x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
+      const recent = done - i <= 12, r = (recent ? 2.2 : 1.3) * dpr * z;
+      ctx.fillStyle = recent ? "rgba(255,215,110,.95)" : "rgba(255,210,120,.55)"; ctx.fillRect(x - r / 2, y - r / 2, r, r);
+    }
+    if (view === "follow" && cam.zoom > 1.5) { // name the places nearby when zoomed in
+      ctx.font = `${11 * dpr}px system-ui,sans-serif`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(255,240,210,.85)";
+      for (let i = Math.max(0, done - 6); i < Math.min(s.length, done + 4); i++) { const p = s[i], x = SX(p.lon), y = SY(p.lat); if (x > 0 && x < W && y > 0 && y < H) ctx.fillText(p.place.split(",")[0], x + 5 * dpr, y - 4 * dpr); }
+    }
     ctx.strokeStyle = "rgba(255,200,120,.55)"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
     let prev = null;
     for (const p of [...s.slice(Math.max(0, done - 14), done), w]) {
-      const x = X(p.lon), y = Y(p.lat);
-      if (prev && Math.abs(p.lon - prev.lon) < 180) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      prev = p;
+      const x = SX(p.lon), y = SY(p.lat);
+      if (prev && Math.abs(x - prev.x) < W / 2) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      prev = { x, y };
     }
     ctx.stroke();
-    // the North Pole
-    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = `${12 * dpr}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("North Pole", X(0), H * 0.035 + 14 * dpr);
-    const x = X(w.lon), y = Y(w.lat);
-    // Face the way he's going: along the current leg (or, between stops, toward the next one).
+    const py = SY(90);
+    if (py > -20) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = `${12 * dpr}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("North Pole", SX(0), Math.max(14 * dpr, py + 14 * dpr)); }
+    const x = SX(w.lon), y = SY(w.lat), size = Math.max(8, W / 70) * Math.min(1.6, z);
     const a = w.from || w.at || null, b = w.to || (w.at ? s[w.done] : null);
-    if (a && b && Math.abs(b.lon - a.lon) < 180 && (a.lat !== b.lat || a.lon !== b.lon)) lastAng = Math.atan2(Y(b.lat) - Y(a.lat), X(b.lon) - X(a.lon));
+    if (a && b && Math.abs(wrap(b.lon - a.lon)) < 180 && (a.lat !== b.lat || a.lon !== b.lon)) lastAng = Math.atan2(SY(b.lat) - SY(a.lat), wrap(b.lon - a.lon) * kx);
     else if (lastPos && Math.hypot(x - lastPos.x, y - lastPos.y) > 0.3 && Math.abs(x - lastPos.x) < W / 2) lastAng = Math.atan2(y - lastPos.y, x - lastPos.x);
     lastPos = { x, y };
-    const halo = ctx.createRadialGradient(x, y, 0, x, y, W / 22); halo.addColorStop(0, "rgba(255,240,200,.35)"); halo.addColorStop(1, "rgba(255,240,200,0)");
-    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, W / 22, 0, 7); ctx.fill();
-    sleigh(x, y, w.phase === "before" || w.phase === "home" ? 0 : lastAng, Math.max(8, W / 70), calm ? 0.5 : (Math.sin(frame / 8) + 1) / 2);
+    // a present or two for every new stop (fewer during a fast practice flight)
+    if (lastDone >= 0 && done > lastDone && done - lastDone < 50) toss(w.lat, w.lon, practice ? 1 : 3);
+    else if (!practice && w.phase === "flying" && frame % 45 === 0) toss(w.lat, w.lon, 1);
+    lastDone = done;
+    drawGifts(size);
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 4); halo.addColorStop(0, "rgba(255,240,200,.35)"); halo.addColorStop(1, "rgba(255,240,200,0)");
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, size * 4, 0, 7); ctx.fill();
+    sleigh(x, y, w.phase === "before" || w.phase === "home" ? 0 : lastAng, size, nose(frame));
     return w;
   }
-
+  // Camera buttons
+  const fbtn = $("cam-follow"), wbtn = $("cam-world"), zin = $("zoom-in"), zout = $("zoom-out");
+  function setView(v) {
+    view = v;
+    fbtn.setAttribute("aria-pressed", String(v === "follow")); wbtn.setAttribute("aria-pressed", String(v === "world"));
+    if (v === "follow" && goal.zoom < 2) goal.zoom = 3;
+    if (v === "world") goal.zoom = 1;
+    zout.disabled = goal.zoom <= 1; zin.disabled = goal.zoom >= 8;
+    if (calm) tick();
+  }
+  function setZoom(zm) { goal.zoom = Math.max(1, Math.min(8, zm)); if (goal.zoom > 1 && view === "world") view = "follow"; if (goal.zoom === 1) view = "world"; setView(view); }
+  fbtn.addEventListener("click", () => setView("follow"));
+  wbtn.addEventListener("click", () => setView("world"));
+  zin.addEventListener("click", () => setZoom(goal.zoom * 1.6));
+  zout.addEventListener("click", () => setZoom(goal.zoom / 1.6 < 1.2 ? 1 : goal.zoom / 1.6));
   // ---- Caption and timing ---------------------------------------------------------------------------------
   const fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", weekday: "long" });
   const when = (t) => fmt.format(t).replace("AM", "a.m.").replace("PM", "p.m.");
