@@ -1,0 +1,87 @@
+# Assistants fetching on a person's behalf (not training crawlers)
+User-agent: Claude-User
+User-agent: ChatGPT-User
+User-agent: Perplexity-User
+Allow: /api/brief
+Allow: /brief
+Allow: /
+Disallow: /api/
+
+User-agent: *
+Allow: /
+# Plain-text answers for assistants a person is using (e.g. "what happened on my birthday?").
+Allow: /api/brief
+Allow: /brief
+Disallow: /api/
+
+# Search engines welcome; AI training is not.
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+# AI training crawlers: not allowed (Known Agents lists: AI Data Scraper, Undocumented AI Agent, 2026-11-09).
+# Assistants fetching for a person and search engines are still welcome (see the other groups).
+User-agent: AI2Bot
+User-agent: Ai2Bot-Dolma
+User-agent: Amazonbot
+User-agent: anthropic-ai
+User-agent: Applebot-Extended
+User-agent: Aranet-SearchBot
+User-agent: BeansLLM-CorpusBot
+User-agent: bedrockbot
+User-agent: Bytespider
+User-agent: CCBot
+User-agent: ChatGLM-Spider
+User-agent: Claude-Web
+User-agent: ClaudeBot
+User-agent: CloudVertexBot
+User-agent: cohere-ai
+User-agent: cohere-training-data-crawler
+User-agent: CohereBot
+User-agent: Cotoyogi
+User-agent: Crawl4AI
+User-agent: Datenbank Crawler
+User-agent: DeepSeekBot
+User-agent: Doubaobot
+User-agent: ElevenlabsCrawler
+User-agent: ERNIEBot
+User-agent: FacebookBot
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: GPTBot
+User-agent: grok-agent
+User-agent: GrokBot
+User-agent: Hunyuan
+User-agent: iAskBot
+User-agent: iaskspider
+User-agent: ICC-Crawler
+User-agent: ImageBot
+User-agent: imageSpider
+User-agent: Kangaroo Bot
+User-agent: KimiBot
+User-agent: KimiCrawler
+User-agent: KunatoCrawler
+User-agent: laion-huggingface-processor
+User-agent: LCC
+User-agent: meta-externalagent
+User-agent: micro-crawl
+User-agent: MistralBot
+User-agent: MoonshotBot
+User-agent: MoonSpider
+User-agent: netEstate Imprint Crawler
+User-agent: omgili
+User-agent: PanguBot
+User-agent: QwenBot
+User-agent: recraft-image-dataset
+User-agent: ReflectionBot
+User-agent: SalamandraVLM
+User-agent: SBIntuitionsBot
+User-agent: SomethinggBot
+User-agent: Spider
+User-agent: Timpibot
+User-agent: VelenPublicWebCrawler
+User-agent: webzio-extended
+User-agent: WRTNBot
+User-agent: xAI-Grok
+User-agent: YiBot
+User-agent: ZenphonyBot
+Disallow: /
+

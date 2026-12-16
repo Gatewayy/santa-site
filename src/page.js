@@ -1,0 +1,123 @@
+// The page. Everything is server-rendered; on Christmas Eve a small script asks /api/santa every minute and
+// rewrites the "right now" section in place (same markup as here). It only speaks new stops if asked to.
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const n0 = (x) => Math.round(x).toLocaleString("en-US");
+export const UMAMI_ID = ""; // set when the Umami website exists
+
+const CSS = `html{font-size:clamp(1rem,.94rem + .16vw,1.15rem)}
+:root{color-scheme:light dark;--bg:#f7f4ee;--ink:#1d2430;--muted:#4f5868;--card:#fff;--line:#d9d3c7;--red:#a3142a;--green:#1f6b3a;--link:#9c1328;--gold:#7a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1426;--ink:#eef2f8;--muted:#b4bfd0;--card:#12203a;--line:#2a3b5c;--red:#ff8a99;--green:#7fd8a0;--link:#ffb3bd;--gold:#ffd36b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){body{background:radial-gradient(1200px 500px at 70% -10%,#1b3263 0%,transparent 60%),var(--bg)}}
+main,footer{max-width:44rem;margin:0 auto;padding:0 1rem}main{padding-top:1.5rem}
+h1{font-size:2rem;line-height:1.2;margin:.2rem 0 .3rem;color:var(--red)}h2{font-size:1.3rem;margin:2rem 0 .5rem;color:var(--green)}h3{font-size:1.05rem;margin:1.2rem 0 .3rem}
+a{color:var(--link)}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.lead{font-size:1.1rem;margin:.2rem 0 .8rem}.small,.meta{color:var(--muted);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;margin:.8rem 0}
+.now{font-size:1.25rem;font-weight:600;margin:.2rem 0}.stats{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;list-style:none;padding:0;margin:.6rem 0}
+.stats b{font-size:1.15rem}.note{border-left:4px solid var(--red);padding:.4rem .8rem;background:var(--card)}
+form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin:.6rem 0}label{display:block;font-weight:600}
+input[type=text]{font:inherit;padding:.5rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-width:15rem}
+button{font:inherit;padding:.5rem 1rem;border-radius:8px;border:1px solid var(--red);background:var(--red);color:#fff;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#0b1426}}
+.check{display:flex;gap:.5rem;align-items:center;font-weight:400}ol.route{padding-left:2.6rem}details{margin:.6rem 0}summary{cursor:pointer;font-weight:600}
+[hidden]{display:none!important}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+footer.sf{margin-top:3rem;padding-bottom:2rem;border-top:1px solid var(--line)}footer.sf h2{font-size:1rem;color:var(--ink);margin:1.2rem 0 .2rem}
+.snow{letter-spacing:.3rem;color:var(--muted)}`;
+
+// The "right now" card. The page script builds the same markup from /api/santa (keep the two in step).
+export function nowHtml(r) {
+  const s = r.stats;
+  let h = `<p class="now" id="santa-now">${esc(r.now)}</p>`;
+  if (r.live) h += `<ul class="stats"><li><b>${n0(s.stops)}</b> of ${n0(s.totalStops)} stops</li><li><b>${n0(s.miles)}</b> miles flown</li><li><b>${n0(s.presents)}</b> presents delivered</li></ul>`;
+  if (r.santaWeather) h += `<p><strong>Weather where Santa is:</strong> ${esc(r.santaWeather.text)}. ${esc(r.santaWeather.sleigh)}</p>`;
+  if (r.next.length) h += `<h3>Next stops</h3><ol>${r.next.map((x) => `<li>${esc(x.place)}, ${esc(x.local)}</li>`).join("")}</ol>`;
+  if (r.recent.length) h += `<h3>Just visited</h3><ul>${r.recent.map((x) => `<li>${esc(x.place)}, ${esc(x.local)}</li>`).join("")}</ul>`;
+  if (r.live) h += `<p class="small">Times are ${esc(r.zone)}. Updated ${esc(new Date(r.at).toLocaleTimeString("en-US", { timeZone: r.place.tz, hour: "numeric", minute: "2-digit" }).replace("AM", "a.m.").replace("PM", "p.m."))}.</p>`;
+  return h;
+}
+
+export function page(r, { q, approx, site }) {
+  const v = r.visitWeather, pw = r.poleWeather;
+  const visit = v && !v.tooFar && v.text ? `<p><strong>Weather for his visit:</strong> ${esc(v.text)}. ${esc(v.sleigh)}</p>${v.white ? `<p><strong>White Christmas?</strong> ${esc(v.white)}</p>` : ""}`
+    : v?.tooFar ? `<p>The forecast for his visit shows up within about two weeks of Christmas Eve.</p>` : "";
+  const selfLink = `/?q=${encodeURIComponent(r.place.name)}`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Santa Tracker, with the weather | santa.gatewayy.net</title>
+<meta name="description" content="Follow Santa's sleigh on Christmas Eve, find out when he reaches your town, and check the weather for his visit. Written to work well with a screen reader.">
+<meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
+<link rel="alternate" type="text/plain" href="/brief" title="Plain-text summary for assistants"><link rel="canonical" href="${site}/">
+${UMAMI_ID ? `<script async defer src="https://stats.gatewayy.net/script.js" data-website-id="${UMAMI_ID}" data-domains="santa.gatewayy.net" data-performance="true" data-do-not-track="true"></script>` : ""}
+<style>${CSS}</style></head><body><main>
+<p class="snow" aria-hidden="true">✶ ✷ ✶ ✷ ✶</p>
+<h1>Santa Tracker</h1>
+<p class="lead">Follow Santa's sleigh around the world on Christmas Eve, find out when he'll reach your town, and check the weather for his visit.</p>
+${r.preview ? `<p class="note" role="status">This is a preview of ${esc(new Date(r.at).toLocaleString("en-US", { timeZone: r.place.tz, dateStyle: "full", timeStyle: "short" }))}. <a href="${esc(selfLink)}">See right now</a>.</p>` : ""}
+${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
+
+<h2 id="now-h">Where's Santa right now?</h2>
+<div class="card" id="now-card" data-live="${r.live ? 1 : 0}" data-liftoff="${esc(r.liftoff)}">${nowHtml(r)}</div>
+<form id="live-form" hidden><button type="button" id="refresh">Check again</button><label class="check"><input type="checkbox" id="speak"> Read out each new stop</label></form>
+<div id="announce" class="vh" aria-live="polite"></div>
+
+<h2 id="you-h">When will Santa reach you?</h2>
+<form method="get" action="/" role="search" aria-labelledby="you-h"><div><label for="q">Your town</label><input type="text" id="q" name="q" value="${esc(q)}" placeholder="City, ST or ZIP code" autocomplete="address-level2"></div><button type="submit">Find out</button></form>
+<div class="card"><p>${esc(r.you.text)}</p>${visit}
+<p class="small">${approx ? `Place found from your connection: ${esc(r.place.name)}. Type your town if that's wrong. ` : ""}The closest stop on Santa's list is ${esc(r.you.nearest)}${r.you.nearestMiles > 1 ? `, about ${n0(r.you.nearestMiles)} miles away` : ""}. Santa visits every home, not only the places on the list.</p></div>
+
+<h2 id="pole-h">Weather at the North Pole</h2>
+<div class="card">${pw ? `<p>It's ${esc(pw.text)} at ${esc(pw.place)}, the closest town to the North Pole, ${n0(pw.milesFromPole)} miles away. The sun doesn't rise there from October to the end of February, so the elves work by lamplight.</p>` : `<p>The North Pole weather isn't available right now.</p>`}
+<p>Santa leaves at ${esc(r.liftoffLocal)}, your time, and starts in the islands of Kiribati, where Christmas arrives first.</p></div>
+
+<h2 id="others-h">The official Santa trackers</h2>
+<ul><li><a href="https://www.noradsanta.org">NORAD Tracks Santa</a>, tracking him since 1955. On Christmas Eve you can call them at <a href="tel:+18774466723">1-877-HI-NORAD (1-877-446-6723)</a>.</li>
+<li><a href="https://santatracker.google.com">Google Santa Tracker</a>, with games all December.</li>
+<li><a href="https://northpoleradar.com">North Pole Radar</a>, a Santa tracker app with weather radar from Ryan Hall, Y'all.</li></ul>
+
+<h2 id="how-h">How this tracker works</h2>
+<p>This is our own simulation, made for fun. Santa leaves the North Pole on Christmas Eve, reaches each place close to midnight on its own clock, and works his way west around the world, ${n0(r.stats.totalStops)} stops in all, ending in American Samoa. The presents count adds up the people living in each place he's visited. The weather is real: it's the current forecast for where Santa is, for your town at the time he's due, and for Alert, Nunavut.</p>
+<p>On Christmas Eve this page checks on Santa every minute. Turn on "Read out each new stop" if you'd like your screen reader to announce where he lands.</p>
+</main>
+<footer class="sf"><p>No ads, no accounts, no cookies. Visits and page speed are counted with my own self-hosted stats. Made by <a href="https://gatewayy.net">Brett Elliff</a>.</p>
+<h2>Data and thanks</h2><p>Weather from <a href="https://open-meteo.com">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Places from <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0).</p>
+<h2>Tools</h2><p>Plain text for assistants: <a href="/brief">/brief</a> (<a href="/llms.txt">llms.txt</a> explains it). <a href="https://uptime.gatewayy.net/status/systems-status">Site status</a>.</p>
+<h2>Support</h2><p><a href="https://ko-fi.com/brettelliff">Support these sites on Ko-fi</a>. They're free and ad-free.</p>
+<h2>More sites by Brett</h2><p><a href="https://accessibleweather.com">accessibleweather.com</a>, the weather for screen readers; <a href="https://caniflytoday.com">caniflytoday.com</a>, flying weather; <a href="https://iss.gatewayy.net">iss.gatewayy.net</a>, when the space station passes over; <a href="https://gatewayy.net/projects/">all projects</a>.</p></footer>
+<script>
+(() => {
+  const card = document.getElementById("now-card"), form = document.getElementById("live-form"), speak = document.getElementById("speak"), say = document.getElementById("announce");
+  const liftoff = Date.parse(card.dataset.liftoff), params = new URLSearchParams(location.search);
+  if (params.has("at")) return; // a preview stays still
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const n0 = (x) => Math.round(x).toLocaleString("en-US");
+  try { speak.checked = localStorage.getItem("santa-speak") === "1"; } catch {}
+  speak.addEventListener("change", () => { try { localStorage.setItem("santa-speak", speak.checked ? "1" : "0"); } catch {} });
+  const place = ${JSON.stringify({ name: r.place.name, lat: r.place.lat, lon: r.place.lon, tz: r.place.tz })};
+  let last = document.getElementById("santa-now").textContent;
+  function html(r) {
+    const s = r.stats;
+    let h = '<p class="now" id="santa-now">' + esc(r.now) + '</p>';
+    if (r.live) h += '<ul class="stats"><li><b>' + n0(s.stops) + '</b> of ' + n0(s.totalStops) + ' stops</li><li><b>' + n0(s.miles) + '</b> miles flown</li><li><b>' + n0(s.presents) + '</b> presents delivered</li></ul>';
+    if (r.santaWeather) h += '<p><strong>Weather where Santa is:</strong> ' + esc(r.santaWeather.text) + '. ' + esc(r.santaWeather.sleigh) + '</p>';
+    if (r.next.length) h += '<h3>Next stops</h3><ol>' + r.next.map((x) => '<li>' + esc(x.place) + ', ' + esc(x.local) + '</li>').join("") + '</ol>';
+    if (r.recent.length) h += '<h3>Just visited</h3><ul>' + r.recent.map((x) => '<li>' + esc(x.place) + ', ' + esc(x.local) + '</li>').join("") + '</ul>';
+    if (r.live) h += '<p class="small">Times are ' + esc(r.zone) + '. Updated ' + esc(new Date(r.at).toLocaleTimeString("en-US", { timeZone: place.tz, hour: "numeric", minute: "2-digit" }).replace("AM", "a.m.").replace("PM", "p.m.")) + '.</p>';
+    return h;
+  }
+  async function update() {
+    try {
+      const u = "/api/santa?lat=" + place.lat + "&lon=" + place.lon + "&tz=" + encodeURIComponent(place.tz) + "&name=" + encodeURIComponent(place.name);
+      const r = await (await fetch(u)).json();
+      card.innerHTML = html(r);
+      if (speak.checked && r.now !== last && r.phase === "delivering") say.textContent = r.now;
+      last = r.now;
+    } catch {}
+  }
+  const near = () => Date.now() > liftoff - 15 * 60e3 && Date.now() < liftoff + 30 * 3600e3;
+  if (near() || card.dataset.live === "1") form.hidden = false;
+  document.getElementById("refresh").addEventListener("click", update);
+  setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
+})();
+</script>
+</body></html>`;
+}

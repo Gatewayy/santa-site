@@ -1,0 +1,19 @@
+name = "santa-site"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Santa Tracker with the weather (Brett, 2026-12-16). No bindings: the route is computed from src/stops.js,
+# weather comes from Open-Meteo through the edge cache.
+
+[[routes]]
+pattern = "santa.gatewayy.net"
+custom_domain = true
+
+[observability]
+enabled = true
+
+[[rules]]
+type = "Text"
+globs = ["**/*.txt"]
+fallthrough = true

@@ -1,0 +1,17 @@
+# santa.gatewayy.net
+
+> A screen-reader-friendly Santa tracker with real weather: where Santa is on Christmas Eve, when he reaches a given town, the forecast for his visit, whether it'll be a white Christmas, and the weather at the North Pole. Santa's route is our own simulation (he reaches each place around midnight on its own clock), made for fun; it isn't NORAD's or Google's.
+
+## Plain text for assistants
+- https://santa.gatewayy.net/brief?q=Springfield,%20MO : where Santa is right now (or how long until he leaves), stops, miles and presents so far, the weather where he is, his next stops, when he reaches the town given in q (City, ST; City, Country; or a US ZIP code), the weather for his visit and on Christmas morning, and the North Pole weather (Alert, Nunavut). Without q the place comes from the requester's connection, so always pass q. lat, lon and tz (an IANA time zone) work instead of q.
+- Add at=2026-12-24T22:00Z to any address to preview that moment of the trip.
+- https://santa.gatewayy.net/api/santa : the same as JSON (same parameters; weather=0 leaves the weather out).
+
+## Page
+- https://santa.gatewayy.net/?q=City,%20ST : the same, as a page. On Christmas Eve it refreshes every minute and can read out each new stop.
+
+## Official trackers
+- NORAD Tracks Santa: https://www.noradsanta.org (1-877-HI-NORAD on Christmas Eve)
+- Google Santa Tracker: https://santatracker.google.com
+
+Weather: Open-Meteo (CC BY 4.0). Places: GeoNames (CC BY 4.0). Made by Brett Elliff, https://gatewayy.net.

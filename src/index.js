@@ -1,0 +1,78 @@
+// santa.gatewayy.net: a screen-reader-first Santa tracker with the weather along the way (Brett, 2026-12-16).
+//   /                  the page (server-rendered; the script only refreshes it on Christmas Eve)
+//   /brief             plain text, for assistants and briefings (q=City, ST or lat/lon/tz; at= to preview a time)
+//   /api/santa         the same as JSON
+//   /llms.txt, /robots.txt, /sitemap.xml
+import { report, briefText } from "./report.js";
+import { page } from "./page.js";
+import ROBOTS from "./robots.txt";
+import LLMS from "./llms.txt";
+
+const SITE = "https://santa.gatewayy.net";
+const HOME = { name: "Springfield, Missouri", lat: 37.209, lon: -93.292, tz: "America/Chicago" };
+const STATES = { AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",DC:"District of Columbia",PR:"Puerto Rico" };
+const validTz = (tz) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; } };
+
+// "City, ST", "City, Country", "City" or a US ZIP → { name, lat, lon, tz } via Open-Meteo geocoding.
+async function geocode(q) {
+  const parts = q.split(",").map((x) => x.trim()).filter(Boolean);
+  const city = parts[0], rest = parts.slice(1).join(", ");
+  const st = rest && STATES[rest.toUpperCase()] ? STATES[rest.toUpperCase()] : null;
+  const zip = /^\d{5}$/.test(city);
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=20&language=en${st || zip ? "&countryCode=US" : ""}`;
+  const r = await fetch(url, { cf: { cacheTtl: 86400, cacheEverything: true } });
+  if (!r.ok) return null;
+  const res = ((await r.json()).results || []).filter((x) => x.timezone);
+  const low = (s) => String(s || "").toLowerCase();
+  const want = low(st || rest);
+  const hit = want ? res.find((x) => low(x.admin1) === want || low(x.country) === want || low(x.country_code) === want || low(x.admin1).startsWith(want) || low(x.country).startsWith(want)) : res[0];
+  if (!hit) return null;
+  const region = hit.country_code === "US" ? (hit.admin1 || "") : [hit.admin1 !== hit.name ? hit.admin1 : "", hit.country].filter(Boolean).join(", ");
+  return { name: [hit.name, region].filter(Boolean).join(", "), lat: hit.latitude, lon: hit.longitude, tz: hit.timezone };
+}
+async function where(req, url) {
+  const q = (url.searchParams.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const lat = parseFloat(url.searchParams.get("lat")), lon = parseFloat(url.searchParams.get("lon")), tz = url.searchParams.get("tz");
+  if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { loc: { name: (url.searchParams.get("name") || `${lat.toFixed(2)}, ${lon.toFixed(2)}`).slice(0, 80), lat, lon, tz: tz && validTz(tz) ? tz : "UTC" } };
+  if (q) { const g = await geocode(q).catch(() => null); if (g) return { loc: g, q }; return { loc: HOME, q, notFound: true }; }
+  const cf = req.cf || {}, clat = parseFloat(cf.latitude), clon = parseFloat(cf.longitude);
+  if (isFinite(clat) && isFinite(clon) && cf.timezone && validTz(cf.timezone)) {
+    const name = [cf.city, cf.country === "US" ? STATES[cf.regionCode] || cf.region : cf.region, cf.country === "US" ? "" : cf.country].filter(Boolean).join(", ");
+    return { loc: { name: name || "your area", lat: clat, lon: clon, tz: cf.timezone }, approx: true };
+  }
+  return { loc: HOME };
+}
+// at=2026-12-24T18:00Z previews another moment (for testing and for curious people).
+function instant(url) {
+  const a = url.searchParams.get("at");
+  const t = a ? Date.parse(a) : NaN;
+  return isFinite(t) ? { t, preview: true } : { t: Date.now(), preview: false };
+}
+
+const text = (body, status = 200, cache = 60) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": `public, max-age=${cache}`, "Access-Control-Allow-Origin": "*" } });
+
+export default {
+  async fetch(req) {
+    const url = new URL(req.url), p = url.pathname;
+    if (p === "/robots.txt") return text(ROBOTS, 200, 86400);
+    if (p === "/llms.txt") return text(LLMS, 200, 3600);
+    if (p === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url><url><loc>${SITE}/brief</loc></url><url><loc>${SITE}/llms.txt</loc></url></urlset>\n`, { headers: { "Content-Type": "application/xml" } });
+    if (p === "/favicon.ico") return new Response(null, { status: 204 });
+    if (!["/", "/index.html", "/brief", "/api/brief", "/api/santa"].includes(p)) return text("Not found. Try / or /brief.\n", 404, 3600);
+    if (req.method !== "GET" && req.method !== "HEAD") return text("Use GET.\n", 405);
+    const w = await where(req, url), { t, preview } = instant(url);
+    // Located by IP: don't share the response between people.
+    const cache = w.approx ? "private, max-age=60" : "public, max-age=60";
+    let r;
+    try { r = await report(w.loc, t, { weather: p !== "/api/santa" || url.searchParams.get("weather") !== "0" }); }
+    catch (e) { console.error("report failed", e.stack || e.message); return text("The Santa tracker isn't answering right now. Try again in a minute.\n", 502, 0); }
+    if (w.notFound) r.notFound = `Couldn't find "${w.q}", so this is for ${HOME.name}. Try "City, ST", "City, Country" or a ZIP code.`;
+    if (preview) r.preview = true;
+    if (p === "/api/santa") return new Response(JSON.stringify(r), { headers: { "Content-Type": "application/json", "Cache-Control": cache, "Access-Control-Allow-Origin": "*" } });
+    if (p === "/brief" || p === "/api/brief") {
+      const head = [r.notFound, preview ? `Preview of ${r.at}.` : "", w.approx ? `Place: ${w.loc.name}, from your connection. Add q=City, ST for another place.` : ""].filter(Boolean);
+      return new Response((head.length ? head.join(" ") + "\n\n" : "") + briefText(r, SITE) + "\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": cache, "Access-Control-Allow-Origin": "*" } });
+    }
+    return new Response(page(r, { q: w.q || "", approx: w.approx, site: SITE }), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" } });
+  },
+};
