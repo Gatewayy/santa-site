@@ -8,6 +8,7 @@ import { page } from "./page.js";
 import ROBOTS from "./robots.txt";
 import LLMS from "./llms.txt";
 import APP from "./app.js.txt";
+import DETAIL from "./detail.json.txt";
 import { LAND } from "./land.js";
 import { night, seasonYear } from "./route.js";
 
@@ -79,6 +80,7 @@ export default {
     if (p === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url><url><loc>${SITE}/brief</loc></url><url><loc>${SITE}/llms.txt</loc></url></urlset>\n`, { headers: { "Content-Type": "application/xml" } });
     if (p === "/favicon.ico") return new Response(null, { status: 204 });
     if (p === "/app.js") return new Response(APP_JS, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+    if (p === "/detail.json") return new Response(DETAIL, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=604800" } });
     if (p === "/api/route") {
       const y = +url.searchParams.get("year") || seasonYear(Date.now());
       if (y < 2000 || y > 2100) return text("Use year=YYYY.\n", 400);

@@ -74,6 +74,60 @@
     }
     c.fill();
   }
+  // Close-up map (/detail.json, loaded the first time someone zooms past 3x): Natural Earth 1:50m coastlines,
+  // lakes, borders and state lines, and GeoNames towns of 60,000 or more, named more the closer you get.
+  const DETAIL_AT = 3;
+  let detail = null, detailLoading = false;
+  function loadDetail() {
+    if (detail || detailLoading) return;
+    detailLoading = true;
+    fetch("/detail.json?v=1").then((r) => r.json()).then((d) => {
+      const dec = (arr) => arr.map((e) => {
+        const n = e.length / 2, lon = new Float32Array(n), lat = new Float32Array(n);
+        let x = 0, y = 0, a = 180, b = -180, c = 90, e2 = -90;
+        for (let i = 0; i < n; i++) { x += e[2 * i]; y += e[2 * i + 1]; lon[i] = x / 100; lat[i] = y / 100; a = Math.min(a, lon[i]); b = Math.max(b, lon[i]); c = Math.min(c, lat[i]); e2 = Math.max(e2, lat[i]); }
+        return { lon, lat, mid: (a + b) / 2, half: (b - a) / 2, lo: c, hi: e2 };
+      });
+      detail = { land: dec(d.land), lakes: dec(d.lakes), borders: dec(d.borders), states: dec(d.states), cities: d.cities };
+    }).catch(() => { detailLoading = false; });
+  }
+  function shapes(list, close) {
+    const halfW = W / 2 / (kx * cam.zoom), halfH = H / 2 / (ky * cam.zoom);
+    ctx.beginPath();
+    for (const s of list) {
+      if (Math.abs(wrap(s.mid - cam.lon)) > halfW + s.half + 1 || s.lo > cam.lat + halfH + 1 || s.hi < cam.lat - halfH - 1) continue;
+      let px = null;
+      for (let i = 0; i < s.lon.length; i++) {
+        const x = SX(s.lon[i]), y = SY(s.lat[i]);
+        if (i === 0 || Math.abs(x - px) > W / 2) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        px = x;
+      }
+      if (close) ctx.closePath();
+    }
+  }
+  function drawDetail(labels) {
+    ctx.fillStyle = "#223f6b"; ctx.strokeStyle = "#5b86c4"; ctx.lineWidth = 1 * dpr;
+    shapes(detail.land, true); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#0b1a33"; shapes(detail.lakes, true); ctx.fill(); ctx.stroke();
+    if (cam.zoom >= 5) { ctx.strokeStyle = "rgba(190,210,245,.28)"; ctx.lineWidth = 0.8 * dpr; shapes(detail.states, false); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(220,230,255,.6)"; ctx.lineWidth = 1.1 * dpr; ctx.setLineDash([4 * dpr, 3 * dpr]); shapes(detail.borders, false); ctx.stroke(); ctx.setLineDash([]);
+  }
+  function cityLabels(labels) {
+    // town names: bigger towns first, more of them the closer you are, never overlapping
+    const min = cam.zoom >= 24 ? 60000 : cam.zoom >= 14 ? 120000 : cam.zoom >= 8 ? 250000 : cam.zoom >= 5 ? 600000 : 1500000;
+    ctx.font = `${11 * dpr}px system-ui,sans-serif`; ctx.textAlign = "left";
+    let n = 0;
+    for (const [name, lat, lon, pop] of detail.cities) {
+      if (pop < min || n > 70) break;
+      const x = SX(lon), y = SY(lat);
+      if (x < 0 || x > W || y < 0 || y > H) continue;
+      const w = ctx.measureText(name).width + 8 * dpr, box = [x - 3 * dpr, y - 12 * dpr, x + w, y + 3 * dpr];
+      if (labels.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+      labels.push(box); n++;
+      ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.fillRect(x - 1.5 * dpr, y - 1.5 * dpr, 3 * dpr, 3 * dpr);
+      ctx.fillStyle = "rgba(225,235,255,.85)"; ctx.fillText(name, x + 5 * dpr, y - 3 * dpr);
+    }
+  }
   // Presents tossed from the sleigh: they stay where they were dropped on the map and fall a little way.
   const gifts = [];
   const GIFT_COLORS = [["#d4223a", "#f3c94f"], ["#1f8a4c", "#ffffff"], ["#f3c94f", "#d4223a"], ["#3a78d8", "#f3c94f"], ["#ffffff", "#d4223a"]];
@@ -96,25 +150,76 @@
   }
   // Rudolph's nose: a steady glow with a quick double blink every few seconds (steady for reduced motion).
   const nose = (f) => { if (calm) return 0.7; const k = f % 150; return k < 6 || (k > 12 && k < 18) ? 0.15 : 0.75 + 0.25 * Math.sin(f / 7); };
-  function sleigh(x, y, ang, s, glow) {
+  // The sleigh team, drawn facing right and mirrored when heading west. It leans with the climb or dive but never
+  // turns on its side. Bigger (and with more drawn on it) the closer you zoom.
+  function sleigh(x, y, ang, s, glow, f) {
     ctx.save(); ctx.translate(x, y);
-    const flip = Math.cos(ang) < 0; // keep him upright
-    ctx.rotate(flip ? ang + Math.PI : ang); if (flip) ctx.scale(-1, 1);
-    for (let k = 3; k >= 1; k--) {
-      ctx.fillStyle = "#b07a45"; ctx.beginPath(); ctx.ellipse(s * (1.2 + k * 1.1), -s * 0.15, s * 0.42, s * 0.22, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = "#7a5230"; ctx.lineWidth = Math.max(1, s * 0.07); ctx.beginPath(); ctx.moveTo(s * (1.5 + k * 1.1), -s * 0.3); ctx.lineTo(s * (1.62 + k * 1.1), -s * 0.62); ctx.stroke();
-    }
-    ctx.strokeStyle = "rgba(255,230,170,.6)"; ctx.lineWidth = Math.max(1, s * 0.08); ctx.beginPath(); ctx.moveTo(s * 0.6, -s * 0.1); ctx.lineTo(s * 4.4, -s * 0.15); ctx.stroke();
-    const nx = s * 4.75, ny = -s * 0.22, gr = s * (0.6 + glow * 1.4);
+    const west = Math.cos(ang) < 0;
+    const tilt = Math.max(-0.5, Math.min(0.5, west ? -(ang > 0 ? Math.PI - ang : -Math.PI - ang) : ang));
+    if (west) ctx.scale(-1, 1);
+    ctx.rotate(west ? -tilt : tilt);
+    const lw = (k) => Math.max(1, s * k);
+    const gallop = calm ? 0 : Math.sin(f / 4);
+    // reindeer: three pairs, Rudolph out front
+    const deer = (dx, dy, k, lead) => {
+      const bx = s * dx, by = s * dy, leg = gallop * (k % 2 ? 1 : -1);
+      ctx.strokeStyle = "#6e4526"; ctx.lineWidth = lw(0.09); ctx.lineCap = "round";
+      ctx.beginPath(); // legs, front and back pairs swinging
+      ctx.moveTo(bx + s * 0.25, by + s * 0.12); ctx.lineTo(bx + s * (0.38 + 0.18 * leg), by + s * 0.55);
+      ctx.moveTo(bx + s * 0.18, by + s * 0.12); ctx.lineTo(bx + s * (0.12 - 0.12 * leg), by + s * 0.55);
+      ctx.moveTo(bx - s * 0.25, by + s * 0.12); ctx.lineTo(bx - s * (0.38 + 0.18 * leg), by + s * 0.52);
+      ctx.moveTo(bx - s * 0.18, by + s * 0.12); ctx.lineTo(bx - s * (0.06 - 0.12 * leg), by + s * 0.52);
+      ctx.stroke();
+      ctx.fillStyle = "#a8703f"; ctx.beginPath(); ctx.ellipse(bx, by, s * 0.42, s * 0.2, -0.05, 0, 7); ctx.fill(); // body
+      ctx.fillStyle = "#f1e6d2"; ctx.beginPath(); ctx.ellipse(bx - s * 0.38, by - s * 0.05, s * 0.07, s * 0.08, 0, 0, 7); ctx.fill(); // tail
+      ctx.strokeStyle = "#a8703f"; ctx.lineWidth = lw(0.13); ctx.beginPath(); ctx.moveTo(bx + s * 0.3, by - s * 0.05); ctx.lineTo(bx + s * 0.48, by - s * 0.32); ctx.stroke(); // neck
+      ctx.fillStyle = "#a8703f"; ctx.beginPath(); ctx.ellipse(bx + s * 0.56, by - s * 0.36, s * 0.15, s * 0.1, 0.25, 0, 7); ctx.fill(); // head
+      ctx.strokeStyle = "#e8d2a8"; ctx.lineWidth = lw(0.05); ctx.beginPath(); // antlers
+      ctx.moveTo(bx + s * 0.5, by - s * 0.44); ctx.lineTo(bx + s * 0.42, by - s * 0.7); ctx.lineTo(bx + s * 0.32, by - s * 0.78);
+      ctx.moveTo(bx + s * 0.44, by - s * 0.62); ctx.lineTo(bx + s * 0.55, by - s * 0.74);
+      ctx.moveTo(bx + s * 0.56, by - s * 0.46); ctx.lineTo(bx + s * 0.6, by - s * 0.7); ctx.lineTo(bx + s * 0.7, by - s * 0.76);
+      ctx.stroke();
+      ctx.fillStyle = "#1b1b1b"; ctx.beginPath(); ctx.arc(bx + s * 0.6, by - s * 0.39, s * 0.025, 0, 7); ctx.fill(); // eye
+      ctx.fillStyle = "#d4223a"; ctx.fillRect(bx + s * 0.22, by - s * 0.2, s * 0.08, s * 0.32); // harness collar
+      if (lead) return { nx: bx + s * 0.72, ny: by - s * 0.33 };
+      ctx.fillStyle = "#3a2413"; ctx.beginPath(); ctx.arc(bx + s * 0.71, by - s * 0.33, s * 0.04, 0, 7); ctx.fill();
+      return null;
+    };
+    const bob = (k) => (calm ? 0 : Math.sin(f / 6 + k) * s * 0.05);
+    // reins from the sleigh to each pair
+    ctx.strokeStyle = "rgba(120,70,35,.9)"; ctx.lineWidth = lw(0.04);
+    ctx.beginPath(); ctx.moveTo(s * 0.45, -s * 0.35); ctx.lineTo(s * 4.45, -s * 0.12 + bob(3)); ctx.stroke();
+    let noseAt = null;
+    for (let k = 1; k <= 4; k++) { const r = deer(1.3 + k * 1.05, -s * 0 + bob(k) / s, k, k === 4); if (r) noseAt = r; }
+    // Rudolph's nose
+    const { nx, ny } = noseAt, gr = s * (0.5 + glow * 1.3);
     const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, gr); g.addColorStop(0, `rgba(255,60,60,${0.35 + glow * 0.6})`); g.addColorStop(1, "rgba(255,60,60,0)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nx, ny, gr, 0, 7); ctx.fill();
-    ctx.fillStyle = glow > 0.3 ? "#ff4646" : "#8a2b2b"; ctx.beginPath(); ctx.arc(nx, ny, s * 0.17, 0, 7); ctx.fill();
-    ctx.strokeStyle = "#f3c94f"; ctx.lineWidth = Math.max(1, s * 0.12);
-    ctx.beginPath(); ctx.moveTo(-s * 1.1, s * 0.55); ctx.lineTo(s * 0.7, s * 0.55); ctx.quadraticCurveTo(s * 1.05, s * 0.5, s * 1.0, s * 0.2); ctx.stroke();
-    ctx.fillStyle = "#d4223a"; ctx.beginPath(); ctx.moveTo(-s, -s * 0.2); ctx.lineTo(s * 0.6, -s * 0.05); ctx.quadraticCurveTo(s * 0.75, s * 0.4, s * 0.2, s * 0.42); ctx.lineTo(-s * 0.9, s * 0.42); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#6b4a2b"; ctx.beginPath(); ctx.arc(-s * 0.65, -s * 0.35, s * 0.42, 0, 7); ctx.fill();
-    ctx.fillStyle = "#e23b4e"; ctx.beginPath(); ctx.arc(s * 0.05, -s * 0.38, s * 0.3, 0, 7); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s * 0.17, -s * 0.3, s * 0.16, 0, 7); ctx.fill();
+    ctx.fillStyle = glow > 0.3 ? "#ff4646" : "#7a2626"; ctx.beginPath(); ctx.arc(nx, ny, s * 0.07, 0, 7); ctx.fill();
+    // runners with a curl at the front
+    ctx.strokeStyle = "#f3c94f"; ctx.lineWidth = lw(0.09);
+    ctx.beginPath(); ctx.moveTo(-s * 1.25, s * 0.62); ctx.lineTo(s * 0.75, s * 0.62); ctx.bezierCurveTo(s * 1.2, s * 0.62, s * 1.25, s * 0.2, s * 0.98, s * 0.15); ctx.arc(s * 0.98, s * 0.25, s * 0.1, -Math.PI / 2, Math.PI, true); ctx.stroke();
+    ctx.lineWidth = lw(0.06); ctx.beginPath(); ctx.moveTo(-s * 0.8, s * 0.42); ctx.lineTo(-s * 0.85, s * 0.62); ctx.moveTo(s * 0.3, s * 0.42); ctx.lineTo(s * 0.32, s * 0.62); ctx.stroke();
+    // sack with presents peeking out
+    ctx.fillStyle = "#8a5a2e"; ctx.beginPath(); ctx.ellipse(-s * 0.72, -s * 0.38, s * 0.48, s * 0.42, -0.2, 0, 7); ctx.fill();
+    ctx.fillStyle = "#1f8a4c"; ctx.fillRect(-s * 0.98, -s * 0.95, s * 0.3, s * 0.3);
+    ctx.fillStyle = "#3a78d8"; ctx.fillRect(-s * 0.66, -s * 0.85, s * 0.26, s * 0.24);
+    ctx.fillStyle = "#f3c94f"; ctx.fillRect(-s * 0.86, -s * 0.95, s * 0.06, s * 0.3); ctx.fillRect(-s * 0.56, -s * 0.85, s * 0.05, s * 0.24);
+    // sleigh body with gold trim
+    ctx.fillStyle = "#c81d33"; ctx.beginPath();
+    ctx.moveTo(-s * 1.15, -s * 0.15); ctx.lineTo(-s * 0.95, s * 0.45); ctx.lineTo(s * 0.55, s * 0.45);
+    ctx.quadraticCurveTo(s * 0.95, s * 0.4, s * 0.9, -s * 0.05); ctx.quadraticCurveTo(s * 0.62, s * 0.05, s * 0.45, -s * 0.1); ctx.lineTo(-s * 0.2, -s * 0.05); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#f3c94f"; ctx.lineWidth = lw(0.06); ctx.stroke();
+    // Santa: coat, belt, beard, face, hat
+    ctx.fillStyle = "#e0263c"; ctx.beginPath(); ctx.ellipse(s * 0.12, -s * 0.28, s * 0.32, s * 0.36, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#1b1b1b"; ctx.fillRect(-s * 0.18, -s * 0.2, s * 0.6, s * 0.08);
+    ctx.fillStyle = "#f3c94f"; ctx.fillRect(s * 0.06, -s * 0.21, s * 0.1, s * 0.1);
+    ctx.fillStyle = "#f6d2b8"; ctx.beginPath(); ctx.arc(s * 0.2, -s * 0.72, s * 0.16, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(s * 0.06, -s * 0.68); ctx.quadraticCurveTo(s * 0.18, -s * 0.36, s * 0.38, -s * 0.66); ctx.quadraticCurveTo(s * 0.22, -s * 0.6, s * 0.06, -s * 0.68); ctx.fill();
+    ctx.fillStyle = "#d4223a"; ctx.beginPath(); ctx.moveTo(s * 0.03, -s * 0.8); ctx.quadraticCurveTo(s * 0.12, -s * 1.15, -s * 0.18, -s * 1.08); ctx.lineTo(s * 0.37, -s * 0.8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillRect(s * 0.02, -s * 0.84, s * 0.37, s * 0.07); ctx.beginPath(); ctx.arc(-s * 0.18, -s * 1.08, s * 0.07, 0, 7); ctx.fill();
+    ctx.fillStyle = "#e0263c"; ctx.beginPath(); ctx.ellipse(s * 0.42, -s * 0.38, s * 0.16, s * 0.08, -0.6, 0, 7); ctx.fill(); // arm on the reins
+    ctx.fillStyle = "#1b1b1b"; ctx.beginPath(); ctx.arc(s * 0.27, -s * 0.74, s * 0.02, 0, 7); ctx.fill();
     ctx.restore();
   }
   let lastPos = null, lastAng = 0, lastDone = -1;
@@ -134,18 +239,28 @@
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#040b1a"); g.addColorStop(1, "#132a52");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     for (const st of stars) { const a = calm ? 0.55 : 0.35 + 0.35 * Math.sin(frame / 40 + st.p); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(st.x * W, st.y * H * 0.95, st.r * dpr, st.r * dpr); }
-    if (cam.zoom === 1 && cam.lon === 0 && cam.lat === MIDLAT) ctx.drawImage(land, 0, 0); else dots(ctx);
+    const labels = [];
+    if (goal.zoom >= DETAIL_AT) loadDetail();
+    if (detail && cam.zoom >= DETAIL_AT) drawDetail(labels);
+    else if (cam.zoom === 1 && cam.lon === 0 && cam.lat === MIDLAT) ctx.drawImage(land, 0, 0); else dots(ctx);
     const done = w.done || 0, z = Math.sqrt(cam.zoom);
     for (let i = 0; i < done; i++) {
       const p = s[i], x = SX(p.lon), y = SY(p.lat);
       if (x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
-      const recent = done - i <= 12, r = (recent ? 2.2 : 1.3) * dpr * z;
+      const recent = done - i <= 12, r = (recent ? 2.2 : 1.3) * dpr * Math.min(1.5, z);
       ctx.fillStyle = recent ? "rgba(255,215,110,.95)" : "rgba(255,210,120,.55)"; ctx.fillRect(x - r / 2, y - r / 2, r, r);
     }
     if (view === "follow" && cam.zoom > 1.5) { // name the places nearby when zoomed in
-      ctx.font = `${11 * dpr}px system-ui,sans-serif`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(255,240,210,.85)";
-      for (let i = Math.max(0, done - 6); i < Math.min(s.length, done + 4); i++) { const p = s[i], x = SX(p.lon), y = SY(p.lat); if (x > 0 && x < W && y > 0 && y < H) ctx.fillText(p.place.split(",")[0], x + 5 * dpr, y - 4 * dpr); }
+      ctx.font = `bold ${11 * dpr}px system-ui,sans-serif`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(255,225,150,.95)";
+      for (let i = Math.max(0, done - 6); i < Math.min(s.length, done + 4); i++) {
+        const p = s[i], x = SX(p.lon), y = SY(p.lat), name = p.place.split(",")[0];
+        if (x < 0 || x > W || y < 0 || y > H) continue;
+        const box = [x + 3 * dpr, y - 14 * dpr, x + ctx.measureText(name).width + 9 * dpr, y];
+        if (labels.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+        labels.push(box); ctx.fillText(name, x + 5 * dpr, y - 4 * dpr);
+      }
     }
+    if (detail && cam.zoom >= DETAIL_AT) cityLabels(labels);
     ctx.strokeStyle = "rgba(255,200,120,.55)"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
     let prev = null;
     for (const p of [...s.slice(Math.max(0, done - 14), done), w]) {
@@ -156,7 +271,7 @@
     ctx.stroke();
     const py = SY(90);
     if (py > -20) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = `${12 * dpr}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("North Pole", SX(0), Math.max(14 * dpr, py + 14 * dpr)); }
-    const x = SX(w.lon), y = SY(w.lat), size = Math.max(8, W / 70) * Math.min(1.6, z);
+    const x = SX(w.lon), y = SY(w.lat), size = Math.max(8, W / 70) * Math.min(2.4, Math.pow(cam.zoom, 0.35));
     const a = w.from || w.at || null, b = w.to || (w.at ? s[w.done] : null);
     if (a && b && Math.abs(wrap(b.lon - a.lon)) < 180 && (a.lat !== b.lat || a.lon !== b.lon)) lastAng = Math.atan2(SY(b.lat) - SY(a.lat), wrap(b.lon - a.lon) * kx);
     else if (lastPos && Math.hypot(x - lastPos.x, y - lastPos.y) > 0.3 && Math.abs(x - lastPos.x) < W / 2) lastAng = Math.atan2(y - lastPos.y, x - lastPos.x);
@@ -168,7 +283,7 @@
     drawGifts(size);
     const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 4); halo.addColorStop(0, "rgba(255,240,200,.35)"); halo.addColorStop(1, "rgba(255,240,200,0)");
     ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, size * 4, 0, 7); ctx.fill();
-    sleigh(x, y, w.phase === "before" || w.phase === "home" ? 0 : lastAng, size, nose(frame));
+    sleigh(x, y, w.phase === "before" || w.phase === "home" ? 0 : lastAng, size, nose(frame), frame);
     return w;
   }
   // Camera buttons
@@ -176,12 +291,13 @@
   function setView(v) {
     view = v;
     fbtn.setAttribute("aria-pressed", String(v === "follow")); wbtn.setAttribute("aria-pressed", String(v === "world"));
-    if (v === "follow" && goal.zoom < 2) goal.zoom = 3;
+    if (v === "follow" && goal.zoom < 2) goal.zoom = 4;
     if (v === "world") goal.zoom = 1;
-    zout.disabled = goal.zoom <= 1; zin.disabled = goal.zoom >= 8;
+    zout.disabled = goal.zoom <= 1; zin.disabled = goal.zoom >= MAXZ;
     if (calm) tick();
   }
-  function setZoom(zm) { goal.zoom = Math.max(1, Math.min(8, zm)); if (goal.zoom > 1 && view === "world") view = "follow"; if (goal.zoom === 1) view = "world"; setView(view); }
+  const MAXZ = 48;
+  function setZoom(zm) { goal.zoom = Math.max(1, Math.min(MAXZ, zm)); if (goal.zoom > 1 && view === "world") view = "follow"; if (goal.zoom === 1) view = "world"; setView(view); }
   fbtn.addEventListener("click", () => setView("follow"));
   wbtn.addEventListener("click", () => setView("world"));
   zin.addEventListener("click", () => setZoom(goal.zoom * 1.6));
