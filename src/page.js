@@ -2,7 +2,7 @@
 // rewrites the "right now" section in place (same markup as here). It only speaks new stops if asked to.
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const n0 = (x) => Math.round(x).toLocaleString("en-US");
-export const UMAMI_ID = ""; // set when the Umami website exists
+export const UMAMI_ID = "0265ef04-8958-4b14-adc7-7bf089739dc2"; // Umami "Santa" on stats.gatewayy.net
 
 const CSS = `html{font-size:clamp(1rem,.94rem + .16vw,1.15rem)}
 :root{color-scheme:light dark;--bg:#f7f4ee;--ink:#1d2430;--muted:#4f5868;--card:#fff;--line:#d9d3c7;--red:#a3142a;--green:#1f6b3a;--link:#9c1328;--gold:#7a5a00}
