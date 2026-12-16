@@ -30,10 +30,18 @@ async function geocode(q) {
   const region = hit.country_code === "US" ? (hit.admin1 || "") : [hit.admin1 !== hit.name ? hit.admin1 : "", hit.country].filter(Boolean).join(", ");
   return { name: [hit.name, region].filter(Boolean).join(", "), lat: hit.latitude, lon: hit.longitude, tz: hit.timezone };
 }
+async function tzAt(lat, lon) {
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m&timezone=auto`, { cf: { cacheTtl: 2592000, cacheEverything: true } });
+  return r.ok ? (await r.json()).timezone : null;
+}
 async function where(req, url) {
   const q = (url.searchParams.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 80);
   const lat = parseFloat(url.searchParams.get("lat")), lon = parseFloat(url.searchParams.get("lon")), tz = url.searchParams.get("tz");
-  if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { loc: { name: (url.searchParams.get("name") || `${lat.toFixed(2)}, ${lon.toFixed(2)}`).slice(0, 80), lat, lon, tz: tz && validTz(tz) ? tz : "UTC" } };
+  if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    let zone = tz && validTz(tz) ? tz : null;
+    if (!zone) zone = await tzAt(lat, lon).catch(() => null); // other sites (accessibleweather's brief) may not know it
+    return { loc: { name: (url.searchParams.get("name") || `${lat.toFixed(2)}, ${lon.toFixed(2)}`).slice(0, 80), lat, lon, tz: zone && validTz(zone) ? zone : "UTC" } };
+  }
   if (q) { const g = await geocode(q).catch(() => null); if (g) return { loc: g, q }; return { loc: HOME, q, notFound: true }; }
   const cf = req.cf || {}, clat = parseFloat(cf.latitude), clon = parseFloat(cf.longitude);
   if (isFinite(clat) && isFinite(clon) && cf.timezone && validTz(cf.timezone)) {
