@@ -4,6 +4,7 @@
 
 ## Plain text for assistants
 - https://santa.gatewayy.net/brief?q=Springfield,%20MO : where Santa is right now (or how long until he leaves), stops, miles and presents so far, the weather where he is, his next stops, when he reaches the town given in q (City, ST; City, Country; or a US ZIP code), the weather for his visit and on Christmas morning, and the North Pole weather (Alert, Nunavut). Without q the place comes from the requester's connection, so always pass q. lat, lon and tz (an IANA time zone) work instead of q.
+- https://santa.gatewayy.net/bedtime.ics?q=Springfield,%20MO : a calendar event with an alert an hour before Santa is due at that place.
 - Add at=2026-12-24T22:00Z to any address to preview that moment of the trip.
 - https://santa.gatewayy.net/api/santa : the same as JSON (same parameters; weather=0 leaves the weather out).
 

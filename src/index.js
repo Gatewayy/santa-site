@@ -10,7 +10,7 @@ import LLMS from "./llms.txt";
 import APP from "./app.js.txt";
 import DETAIL from "./detail.json.txt";
 import { LAND } from "./land.js";
-import { night, seasonYear } from "./route.js";
+import { night, seasonYear, etaFor } from "./route.js";
 
 // /app.js: the map, practice flight and music (src/app.js.txt) with the land mask in front of it.
 const APP_JS = `window.SANTA_LAND=${JSON.stringify(LAND)};\n${APP}`;
@@ -70,6 +70,20 @@ function instant(url) {
   return isFinite(t) ? { t, preview: true } : { t: Date.now(), preview: false };
 }
 
+// A calendar event an hour before Santa reaches a place, with an alert when it starts.
+function bedtimeIcs(loc) {
+  const year = seasonYear(Date.now()), { t } = etaFor(loc, year), start = t - 3600e3;
+  const z = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+  const at = new Intl.DateTimeFormat("en-US", { timeZone: loc.tz, hour: "numeric", minute: "2-digit" }).format(t).replace("AM", "a.m.").replace("PM", "p.m.");
+  const page = `${SITE}/?q=${encodeURIComponent(loc.name)}`;
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//santa.gatewayy.net//Bedtime//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
+    `UID:bedtime-${year}-${loc.lat.toFixed(2)}-${loc.lon.toFixed(2)}@santa.gatewayy.net`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(start)}`, `DTEND:${z(t)}`,
+    `SUMMARY:${esc(`Bedtime! Santa is about an hour from ${loc.name}`)}`,
+    `DESCRIPTION:${esc(`Santa should reach ${loc.name} at about ${at} Follow him at ${page}`)}`, `URL:${page}`,
+    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc("Bedtime! Santa is about an hour away.")}`, "TRIGGER:PT0M", "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n") + "\r\n";
+}
 const text = (body, status = 200, cache = 60) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": `public, max-age=${cache}`, "Access-Control-Allow-Origin": "*" } });
 
 export default {
@@ -81,6 +95,19 @@ export default {
     if (p === "/favicon.ico") return new Response(null, { status: 204 });
     if (p === "/app.js") return new Response(APP_JS, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
     if (p === "/detail.json") return new Response(DETAIL, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=604800" } });
+    if (p === "/api/radar-frames") {
+      // RainViewer's latest radar frame, cached 5 minutes so every visitor doesn't ask them.
+      try {
+        const r = await fetch("https://api.rainviewer.com/public/weather-maps.json", { cf: { cacheTtl: 300, cacheEverything: true } });
+        const d = await r.json(), last = d.radar?.past?.at(-1);
+        return new Response(JSON.stringify({ host: d.host, path: last?.path || null, time: last?.time || null }), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120" } });
+      } catch (e) { console.error("radar frames failed", e.message); return new Response('{"path":null}', { status: 502, headers: { "Content-Type": "application/json" } }); }
+    }
+    if (p === "/bedtime.ics") {
+      const w = await where(req, url);
+      if (w.approx || w.notFound) return text("Give a place: q=City, ST, or lat, lon and tz.\n", 400, 0);
+      return new Response(bedtimeIcs(w.loc), { headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="santa-bedtime.ics"', "Cache-Control": "public, max-age=3600" } });
+    }
     if (p === "/api/route") {
       const y = +url.searchParams.get("year") || seasonYear(Date.now());
       if (y < 2000 || y > 2100) return text("Use year=YYYY.\n", 400);

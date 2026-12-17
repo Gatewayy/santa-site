@@ -243,6 +243,7 @@
     if (goal.zoom >= DETAIL_AT) loadDetail();
     if (detail && cam.zoom >= DETAIL_AT) drawDetail(labels);
     else if (cam.zoom === 1 && cam.lon === 0 && cam.lat === MIDLAT) ctx.drawImage(land, 0, 0); else dots(ctx);
+    drawRadar();
     const done = w.done || 0, z = Math.sqrt(cam.zoom);
     for (let i = 0; i < done; i++) {
       const p = s[i], x = SX(p.lon), y = SY(p.lat);
@@ -302,6 +303,59 @@
   wbtn.addEventListener("click", () => setView("world"));
   zin.addEventListener("click", () => setZoom(goal.zoom * 1.6));
   zout.addEventListener("click", () => setZoom(goal.zoom / 1.6 < 1.2 ? 1 : goal.zoom / 1.6));
+  // Weather radar layer: RainViewer's worldwide composite (free for personal and community projects, credited
+  // under the map). Its tiles are Web Mercator, so each one is drawn in thin horizontal strips to fit this flat map.
+  // Latest frame, refreshed every 10 minutes; tiles stop at zoom 7 and are stretched beyond that.
+  let radarOn = false, radar = null, radarAt = 0;
+  const tiles = new Map();
+  const rbx = $("radar-btn"), rcap = $("radar-cap");
+  try { radarOn = localStorage.getItem("santa-radar") === "1"; } catch {}
+  async function radarFrame() {
+    if (Date.now() - radarAt < 10 * MIN && radar) return;
+    radarAt = Date.now();
+    try {
+      const d = await (await fetch("/api/radar-frames")).json();
+      if (d.path && (!radar || radar.path !== d.path)) { radar = d; tiles.clear(); }
+      rcap.textContent = radar ? `Weather radar from ${when(radar.time * 1000)}, your time. Radar by RainViewer.` : "";
+    } catch { rcap.textContent = "The weather radar isn't available right now."; }
+  }
+  function setRadar(onoff) {
+    radarOn = onoff; rbx.setAttribute("aria-pressed", String(onoff)); rbx.textContent = onoff ? "Hide weather radar" : "Show weather radar";
+    try { localStorage.setItem("santa-radar", onoff ? "1" : "0"); } catch {}
+    if (onoff) radarFrame(); else rcap.textContent = "";
+    if (calm) tick();
+  }
+  rbx.addEventListener("click", () => setRadar(!radarOn));
+  const mercY = (lat) => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * toRad) / 2)) / Math.PI) / 2; // 0 top .. 1 bottom
+  const mercLat = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / toRad;
+  function drawRadar() {
+    if (!radarOn || !radar) return;
+    if (Date.now() - radarAt > 10 * MIN) radarFrame();
+    const z = Math.max(1, Math.min(7, Math.round(Math.log2((W * cam.zoom) / 256)))), n = 2 ** z;
+    const halfW = W / 2 / (kx * cam.zoom), halfH = H / 2 / (ky * cam.zoom);
+    const latTop = Math.min(84, cam.lat + halfH), latBot = Math.max(-84, cam.lat - halfH);
+    const y0 = Math.max(0, Math.floor(mercY(latTop) * n)), y1 = Math.min(n - 1, Math.floor(mercY(latBot) * n));
+    const xs = new Set(), span = Math.min(360, halfW * 2 + 360 / n);
+    for (let d = -span / 2; d <= span / 2 + 1e-9; d += 360 / n / 2) xs.add(((Math.floor(((wrap(cam.lon + d) + 180) / 360) * n) % n) + n) % n);
+    ctx.save(); ctx.globalAlpha = 0.8; ctx.imageSmoothingEnabled = true;
+    const tw = (360 / n) * kx * cam.zoom;
+    for (const x of xs) for (let y = y0; y <= y1; y++) {
+      const key = `${z}/${x}/${y}`;
+      let img = tiles.get(key);
+      if (!img) { img = new Image(); img.src = `${radar.host}${radar.path}/256/${z}/${x}/${y}/2/1_1.png`; tiles.set(key, img); if (tiles.size > 300) tiles.delete(tiles.keys().next().value); }
+      if (!img.complete || !img.naturalWidth) continue;
+      const lonL = (x / n) * 360 - 180, sx = SX(lonL + 180 / n) - tw / 2; // centre-based, so wrapping can't split a tile
+      for (let k = 0; k < 8; k++) {
+        const a = mercLat((y + k / 8) / n), b = mercLat((y + (k + 1) / 8) / n);
+        const ya = SY(a), yb = SY(b);
+        if (yb < 0 || ya > H) continue;
+        ctx.drawImage(img, 0, k * 32, 256, 32, sx, ya, tw + 0.5, yb - ya + 0.5);
+      }
+    }
+    ctx.restore();
+  }
+  if (radarOn) setRadar(true);
+
   // ---- Caption and timing ---------------------------------------------------------------------------------
   const fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", weekday: "long" });
   const when = (t) => fmt.format(t).replace("AM", "a.m.").replace("PM", "p.m.");
@@ -338,7 +392,9 @@
     if (calm) { clearTimeout(timer); loop(); }
   });
 
-  // ---- Music: our own playing of public-domain carols ------------------------------------------------------
+  // ---- North Pole Radio: our own Web Audio, nothing recorded ----------------------------------------------
+  // Three stations: carols (public-domain melodies, our own playing), a sleigh ride (wind, bells and hooves) and
+  // North Pole Dispatch, which reads where Santa is with the browser's own voice. Never starts without a click.
   const NOTE = (n) => { const m = /^([A-G])(#?)(\d)$/.exec(n); const s = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); return 440 * 2 ** ((s + (+m[3] + 1) * 12 - 69) / 12); };
   const seq = (str) => str.trim().split(/\s+/).map((x) => { const [n, d] = x.split(":"); return [n, +d]; });
   const SONGS = [
@@ -354,49 +410,140 @@
       B4:1 B4:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E4:1 D4:0.5 D4:0.5 E4:1 A4:1 F#4:1 G4:3`),
       bass: seq(`R:1 G2:3 C3:3 A2:3 D3:3 B2:3 C3:3 D3:3 G2:3`) },
   ];
-  let ac = null, master = null, playing = false, songI = 0, nextT = 0, li = 0, bi = 0, leadT = 0, bassT = 0, beatT = 0, schedTimer = null;
-  const vol = $("vol"), mbtn = $("music");
-  try { const v = localStorage.getItem("santa-vol"); if (v !== null) vol.value = v; } catch {}
+  const STATIONS = [
+    { freq: "88.1", name: "Carols", what: "Jingle Bells, Deck the Halls and We Wish You a Merry Christmas" },
+    { freq: "101.2", name: "Sleigh Ride", what: "wind, sleigh bells and reindeer hooves" },
+    { freq: "123.45", name: "North Pole Dispatch", what: "where Santa is, read out every minute" },
+  ];
+  let ac = null, master = null, on = false, station = 0, timers = [], live = [], songI = 0, li = 0, bi = 0, leadT = 0, bassT = 0, beatT = 0, noise = null;
+  const vol = $("vol"), rbtn = $("radio"), now = $("radio-now"), sbtns = [...document.querySelectorAll("[data-station]")];
+  try { const v = localStorage.getItem("santa-vol"); if (v !== null) vol.value = v; const st = localStorage.getItem("santa-station"); if (st !== null) station = +st % STATIONS.length; } catch {}
   const level = () => (vol.value / 100) * 0.35;
   vol.addEventListener("input", () => { if (master) master.gain.setTargetAtTime(level(), ac.currentTime, 0.05); try { localStorage.setItem("santa-vol", vol.value); } catch {} });
+  const noiseBuf = () => { if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } return noise; };
   function tone(freq, t, dur, type, gain) {
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.setTargetAtTime(gain * 0.6, t + 0.05, 0.1); g.gain.setTargetAtTime(0, t + dur * 0.9, 0.04);
     o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.3);
   }
-  let noise = null;
   function bell(t, gain) {
-    if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * 0.3, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-    s.buffer = noise; f.type = "highpass"; f.frequency.value = 6500; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + 0.3);
+    s.buffer = noiseBuf(); f.type = "highpass"; f.frequency.value = 6500; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + 0.3);
   }
+  function clop(t, gain) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.06);
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 0.12);
+  }
+  function staticBurst() { // the hiss between stations
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
+    s.buffer = noiseBuf(); f.type = "bandpass"; f.frequency.value = 2500; f.Q.value = 0.6;
+    g.gain.setValueAtTime(0.25, t); g.gain.linearRampToValueAtTime(0, t + 0.45);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + 0.5);
+  }
+  // Carols
   function startSong(t) { li = bi = 0; leadT = bassT = beatT = t; }
-  function schedule() {
+  function carols() {
     const song = SONGS[songI], beat = 60 / song.bpm, ahead = ac.currentTime + 0.25;
     while (li < song.lead.length && leadT < ahead) { const [n, d] = song.lead[li++]; if (n !== "R") tone(NOTE(n), leadT, d * beat, "triangle", 0.5); leadT += d * beat; }
     while (bi < song.bass.length && bassT < ahead) { const [n, d] = song.bass[bi++]; if (n !== "R") tone(NOTE(n), bassT, d * beat * 0.9, "sine", 0.35); bassT += d * beat; }
     while (beatT < Math.min(ahead, leadT)) { bell(beatT, song.bells ? 0.18 : 0.06); beatT += song.bells ? beat : beat * 2; }
     if (li >= song.lead.length && ac.currentTime > leadT - 0.05) { songI = (songI + 1) % SONGS.length; startSong(leadT + 1.2); }
   }
-  async function play() {
+  // Sleigh ride: a bed of wind, jingling bells and a gallop
+  let rideT = 0;
+  function windBed() {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+    s.buffer = noiseBuf(); s.loop = true; f.type = "bandpass"; f.frequency.value = 500; f.Q.value = 0.7; g.gain.value = 0.18;
+    lfo.frequency.value = 0.15; lg.gain.value = 250; lfo.connect(lg).connect(f.frequency);
+    s.connect(f).connect(g).connect(master); s.start(); lfo.start();
+    live.push(s, lfo);
+  }
+  function ride() {
+    const ahead = ac.currentTime + 0.3, beat = 60 / 132;
+    while (rideT < ahead) {
+      for (let j = 0; j < 3; j++) bell(rideT + j * 0.06 + Math.random() * 0.02, 0.1 + Math.random() * 0.06);
+      clop(rideT, 0.28); clop(rideT + beat * 0.25, 0.2); clop(rideT + beat * 0.5, 0.26);
+      rideT += beat;
+    }
+  }
+  // North Pole Dispatch: the caption, read by the browser's speech voice, with quiet bells under it
+  function dispatch() {
+    if (!("speechSynthesis" in window)) { now.textContent = "North Pole Dispatch needs a browser that can speak. Try Carols instead."; return; }
+    const u = new SpeechSynthesisUtterance(`North Pole Dispatch. ${cap.textContent}`);
+    u.rate = 1; u.volume = Math.min(1, vol.value / 60);
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+  function stopStation() {
+    timers.forEach(clearInterval); timers = [];
+    live.forEach((n) => { try { n.stop(); } catch {} }); live = [];
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+  }
+  function startStation(i, withStatic) {
+    stopStation();
+    station = i; try { localStorage.setItem("santa-station", String(i)); } catch {}
+    sbtns.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+    const st = STATIONS[i];
+    now.textContent = `Tuned to ${st.freq}, ${st.name}: ${st.what}.`;
+    const t0 = ac.currentTime + (withStatic ? 0.45 : 0.05);
+    if (withStatic) staticBurst();
+    if (i === 0) { startSong(t0); timers.push(setInterval(carols, 60)); }
+    if (i === 1) { rideT = t0; windBed(); timers.push(setInterval(ride, 80)); }
+    if (i === 2) { setTimeout(dispatch, 500); timers.push(setInterval(dispatch, 60000)); rideT = t0; timers.push(setInterval(() => { if (ac.currentTime > rideT) { bell(ac.currentTime + 0.05, 0.05); rideT = ac.currentTime + 1.8; } }, 300)); }
+  }
+  async function radioOn() {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (!master) { master = ac.createGain(); const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5000; master.connect(lp).connect(ac.destination); }
     await ac.resume();
     master.gain.setValueAtTime(level(), ac.currentTime);
-    startSong(ac.currentTime + 0.1);
-    schedTimer = setInterval(schedule, 60);
-    playing = true; mbtn.textContent = "Stop the music"; mbtn.setAttribute("aria-pressed", "true");
+    on = true; rbtn.textContent = "Turn off the radio"; rbtn.setAttribute("aria-pressed", "true");
+    startStation(station, true);
   }
-  function stop() {
-    clearInterval(schedTimer); playing = false;
+  function radioOff() {
+    stopStation(); on = false;
     if (master) master.gain.setTargetAtTime(0, ac.currentTime, 0.05);
-    setTimeout(() => { if (!playing && ac) ac.suspend(); }, 300);
-    mbtn.textContent = "Play festive music"; mbtn.setAttribute("aria-pressed", "false");
+    setTimeout(() => { if (!on && ac) ac.suspend(); }, 300);
+    rbtn.textContent = "Turn on North Pole Radio"; rbtn.setAttribute("aria-pressed", "false");
+    now.textContent = "The radio is off.";
   }
-  mbtn.addEventListener("click", () => (playing ? stop() : play()));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && playing) stop(); });
+  rbtn.addEventListener("click", () => (on ? radioOff() : radioOn()));
+  sbtns.forEach((b, k) => b.addEventListener("click", async () => { if (!on) { station = k; await radioOn(); } else startStation(k, true); }));
+  sbtns.forEach((b, k) => b.setAttribute("aria-pressed", String(k === station)));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && on) radioOff(); });
+
+  // ---- Bedtime reminder on this page -------------------------------------------------------------------------
+  // An hour before Santa is due: a banner (role=alert), a soft chime if the radio has been on, and a notification
+  // if the visitor allowed them. The calendar version (/bedtime.ics) works without the page open.
+  const bbtn = $("bedtime"), bnote = $("bedtime-note"), banner = $("bedtime-banner");
+  if (bbtn) {
+    const eta = Date.parse(bbtn.dataset.eta), who = bbtn.dataset.place, at = eta - 60 * MIN;
+    let armed = false;
+    try { armed = localStorage.getItem("santa-bedtime") === String(eta); } catch {}
+    const show = () => { bbtn.setAttribute("aria-pressed", String(armed)); bbtn.textContent = armed ? "Bedtime reminder is on" : "Remind me here an hour before"; };
+    show();
+    bbtn.addEventListener("click", async () => {
+      armed = !armed;
+      try { armed ? localStorage.setItem("santa-bedtime", String(eta)) : localStorage.removeItem("santa-bedtime"); } catch {}
+      if (armed && "Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch {} }
+      bnote.textContent = armed ? `This page will remind you at ${when(at)}, as long as it stays open.${"Notification" in window && Notification.permission === "granted" ? " You'll get a notification too." : ""}` : "Bedtime reminder off.";
+      show();
+    });
+    let fired = false;
+    setInterval(() => {
+      if (!armed || fired || preview) return;
+      const t = Date.now();
+      if (t >= at && t < eta) {
+        fired = true;
+        banner.hidden = false;
+        banner.textContent = `Bedtime! Santa is about an hour from ${who}. Time to get to sleep so he can stop by.`;
+        if (ac && master) { const t0 = ac.currentTime + 0.05; [784, 988, 1175].forEach((f, k) => tone(f, t0 + k * 0.18, 0.5, "sine", 0.4)); }
+        if ("Notification" in window && Notification.permission === "granted") { try { new Notification("Bedtime!", { body: `Santa is about an hour from ${who}.` }); } catch {} }
+      }
+    }, 20000);
+  }
 
   // ---- Start ----------------------------------------------------------------------------------------------
   const year = sec.dataset.year;

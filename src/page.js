@@ -62,18 +62,26 @@ ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
 <div class="card" id="now-card" data-live="${r.live ? 1 : 0}" data-liftoff="${esc(r.liftoff)}">${nowHtml(r)}</div>
 <form id="live-form" hidden><button type="button" id="refresh">Check again</button><label class="check"><input type="checkbox" id="speak"> Read out each new stop</label></form>
 <div id="announce" class="vh" aria-live="polite"></div>
+<p class="note" id="bedtime-banner" role="alert" hidden></p>
 
 <section id="sky-sec" aria-labelledby="sky-h" hidden data-tz="${esc(r.place.tz)}" data-year="${r.year}"${r.preview ? ` data-at="${esc(r.at)}"` : ""}>
 <h2 id="sky-h">Santa's sky map</h2>
 <figure class="sky"><canvas id="sky" aria-hidden="true"></canvas><figcaption id="sky-cap">Loading the map.</figcaption></figure>
 <div class="sky-ctl"><div class="seg" role="group" aria-label="Map view"><button type="button" id="cam-world" aria-pressed="true">Whole world</button><button type="button" id="cam-follow" aria-pressed="false">Follow Santa</button></div><div class="seg" role="group" aria-label="Zoom"><button type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div></div>
-<div class="sky-ctl"><button type="button" id="practice" aria-pressed="false">Watch a practice flight</button><button type="button" id="music" aria-pressed="false">Play festive music</button><label class="vol" for="vol">Music volume <input type="range" id="vol" min="0" max="100" value="40"></label></div>
-<p class="small">A picture of Santa's sleigh crossing the world, with the places he's visited lit in gold and presents tossed out at each stop. Follow Santa zooms in and keeps the sleigh in the middle, with the names of the places around him. Zoomed in close, the map shows coastlines, borders, state lines and more towns. The practice flight shows the whole night in about a minute. The music is Jingle Bells, Deck the Halls and We Wish You a Merry Christmas, played by this page; it only starts when you choose it, and Escape stops it.</p>
+<div class="sky-ctl"><button type="button" id="practice" aria-pressed="false">Watch a practice flight</button><button type="button" id="radar-btn" aria-pressed="false">Show weather radar</button></div>
+<p class="small" id="radar-cap"></p>
+<h3 id="radio-h">North Pole Radio</h3>
+<div class="sky-ctl"><button type="button" id="radio" aria-pressed="false">Turn on North Pole Radio</button><label class="vol" for="vol">Volume <input type="range" id="vol" min="0" max="100" value="40"></label></div>
+<div class="sky-ctl"><div class="seg" role="group" aria-labelledby="radio-h"><button type="button" data-station="0" aria-pressed="true">88.1 Carols</button><button type="button" data-station="1" aria-pressed="false">101.2 Sleigh Ride</button><button type="button" data-station="2" aria-pressed="false">123.45 North Pole Dispatch</button></div></div>
+<p id="radio-now">The radio is off.</p>
+<p class="small">A picture of Santa's sleigh crossing the world, with the places he's visited lit in gold and presents tossed out at each stop. Follow Santa zooms in and keeps the sleigh in the middle, with the names of the places around him. Zoomed in close, the map shows coastlines, borders, state lines and more towns. The practice flight shows the whole night in about a minute. The weather radar shows rain and snow around the world right now. North Pole Radio has three stations: carols, the sounds of a sleigh ride, and North Pole Dispatch, which reads where Santa is every minute in your browser's voice. Everything you hear is made by this page; it only starts when you choose it, and Escape stops it.</p>
 </section>
 
 <h2 id="you-h">When will Santa reach you?</h2>
 <form method="get" action="/" role="search" aria-labelledby="you-h"><div><label for="q">Your town</label><input type="text" id="q" name="q" value="${esc(q)}" placeholder="City, ST or ZIP code" autocomplete="address-level2"></div><button type="submit">Find out</button></form>
 <div class="card"><p>${esc(r.you.text)}</p>${visit}
+${new Date(r.you.eta).getTime() > Date.parse(r.at) ? `<h3>Bedtime reminder</h3><p><a href="/bedtime.ics?lat=${r.place.lat}&amp;lon=${r.place.lon}&amp;tz=${encodeURIComponent(r.place.tz)}&amp;name=${encodeURIComponent(r.place.name)}">Add a bedtime reminder to your calendar</a>: it goes off an hour before Santa is due, ${esc(r.you.bedtime)}.</p>
+<p><button type="button" id="bedtime" aria-pressed="false" data-eta="${esc(r.you.eta)}" data-place="${esc(r.place.name)}">Remind me here an hour before</button></p><p class="small" id="bedtime-note" aria-live="polite"></p>` : ""}
 <p class="small">${approx ? `Place found from your connection: ${esc(r.place.name)}. Type your town if that's wrong. ` : ""}The closest stop on Santa's list is ${esc(r.you.nearest)}${r.you.nearestMiles > 1 ? `, about ${n0(r.you.nearestMiles)} miles away` : ""}. Santa visits every home, not only the places on the list.</p></div>
 
 <h2 id="pole-h">Weather at the North Pole</h2>
@@ -90,7 +98,7 @@ ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
 <p>On Christmas Eve this page checks on Santa every minute. Turn on "Read out each new stop" if you'd like your screen reader to announce where he lands.</p>
 </main>
 <footer class="sf"><p>No ads, no accounts, no cookies. Visits and page speed are counted with my own self-hosted stats. Made by <a href="https://gatewayy.net">Brett Elliff</a>.</p>
-<h2>Data and thanks</h2><p>Weather from <a href="https://open-meteo.com">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Places from <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0).</p>
+<h2>Data and thanks</h2><p>Weather from <a href="https://open-meteo.com">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Places from <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0). Maps from <a href="https://www.naturalearthdata.com">Natural Earth</a>. Weather radar by <a href="https://www.rainviewer.com/">RainViewer</a>.</p>
 <h2>Tools</h2><p>Plain text for assistants: <a href="/brief">/brief</a> (<a href="/llms.txt">llms.txt</a> explains it). <a href="https://uptime.gatewayy.net/status/systems-status">Site status</a>.</p>
 <h2>Support</h2><p><a href="https://ko-fi.com/brettelliff">Support these sites on Ko-fi</a>. They're free and ad-free.</p>
 <h2>More sites by Brett</h2><p><a href="https://accessibleweather.com">accessibleweather.com</a>, the weather for screen readers; <a href="https://caniflytoday.com">caniflytoday.com</a>, flying weather; <a href="https://iss.gatewayy.net">iss.gatewayy.net</a>, when the space station passes over; <a href="https://gatewayy.net/projects/">all projects</a>.</p></footer>
@@ -130,6 +138,6 @@ ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
   setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
 })();
 </script>
-<script src="/app.js?v=4" defer></script>
+<script src="/app.js?v=5" defer></script>
 </body></html>`;
 }

@@ -30,7 +30,7 @@ export async function report(loc, t, { weather = true } = {}) {
   const live = w.phase !== "before" && w.phase !== "home";
 
   const eta = etaFor(loc, year), arrived = t >= eta.t;
-  const you = { eta: new Date(eta.t).toISOString(), local: when(eta.t), before: eta.before, nearest: eta.nearest.place, nearestMiles: eta.nearestMiles };
+  const you = { eta: new Date(eta.t).toISOString(), local: when(eta.t), before: eta.before, nearest: eta.nearest.place, nearestMiles: eta.nearestMiles, bedtime: `at ${c.time(eta.t - 3600e3)} on ${c.day(eta.t - 3600e3)}` };
   you.text = arrived && t < n.landing + 864e5
     ? `Santa reached ${loc.name} at about ${c.time(eta.t)}. Sweet dreams!`
     : `Santa should reach ${loc.name} at about ${c.time(eta.t)} on ${c.day(eta.t)}, after ${n0(eta.before)} other stops. Be asleep by then!`;
@@ -64,6 +64,7 @@ export function briefText(r, site) {
   const v = r.visitWeather;
   if (v && !v.tooFar && v.text) { L.push(`Weather for his visit: ${v.text}. ${v.sleigh}`); if (v.white) L.push(`White Christmas? ${v.white}`); }
   else if (v?.tooFar) L.push("The forecast for his visit comes within about two weeks of Christmas Eve.");
+  if (Date.parse(r.you.eta) > Date.parse(r.at)) L.push(`Bedtime reminder for your calendar, an hour before he's due (${r.you.bedtime}): ${site}/bedtime.ics?lat=${r.place.lat}&lon=${r.place.lon}&tz=${encodeURIComponent(r.place.tz)}&name=${encodeURIComponent(r.place.name)}`);
   if (r.poleWeather) L.push("", `At the North Pole: it's ${r.poleWeather.text} at ${r.poleWeather.place}, the closest town, ${r.poleWeather.milesFromPole} miles from the Pole. The sun stays down there all winter.`);
   L.push("", "This is our own simulated route: Santa reaches each place around midnight on its own clock. For the official trackers: NORAD Tracks Santa, https://www.noradsanta.org (phone 1-877-446-6723 on Christmas Eve), and Google's Santa Tracker, https://santatracker.google.com.",
     `Weather: Open-Meteo (CC BY 4.0). Places: GeoNames (CC BY 4.0). Page: ${site}/?q=${encodeURIComponent(r.place.name)}. Any place: ${site}/brief?q=City,%20ST. From santa.gatewayy.net.`);
