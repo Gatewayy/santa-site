@@ -303,6 +303,7 @@
   wbtn.addEventListener("click", () => setView("world"));
   zin.addEventListener("click", () => setZoom(goal.zoom * 1.6));
   zout.addEventListener("click", () => setZoom(goal.zoom / 1.6 < 1.2 ? 1 : goal.zoom / 1.6));
+  const say = (msg) => { const el = document.getElementById("announce"); if (!el) return; el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 60); };
   // Weather radar layer: RainViewer's worldwide composite (free for personal and community projects, credited
   // under the map). Its tiles are Web Mercator, so each one is drawn in thin horizontal strips to fit this flat map.
   // Latest frame, refreshed every 10 minutes; tiles stop at zoom 7 and are stretched beyond that.
@@ -319,13 +320,13 @@
       rcap.textContent = radar ? `Weather radar from ${when(radar.time * 1000)}, your time. Radar by RainViewer.` : "";
     } catch { rcap.textContent = "The weather radar isn't available right now."; }
   }
-  function setRadar(onoff) {
-    radarOn = onoff; rbx.setAttribute("aria-pressed", String(onoff)); rbx.textContent = onoff ? "Hide weather radar" : "Show weather radar";
+  function setRadar(onoff, user) {
+    radarOn = onoff; rbx.textContent = onoff ? "Hide weather radar" : "Show weather radar"; if (user) say(onoff ? "Weather radar is on." : "Weather radar is off.");
     try { localStorage.setItem("santa-radar", onoff ? "1" : "0"); } catch {}
     if (onoff) radarFrame(); else rcap.textContent = "";
     if (calm) tick();
   }
-  rbx.addEventListener("click", () => setRadar(!radarOn));
+  rbx.addEventListener("click", () => setRadar(!radarOn, true));
   const mercY = (lat) => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * toRad) / 2)) / Math.PI) / 2; // 0 top .. 1 bottom
   const mercLat = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / toRad;
   function drawRadar() {
@@ -384,11 +385,11 @@
   let timer = null;
   function loop() { tick(); timer = calm ? setTimeout(loop, practice ? 250 : 30000) : requestAnimationFrame(loop); }
   const pbtn = $("practice");
-  function stopPractice() { practice = null; pbtn.textContent = "Watch a practice flight"; pbtn.setAttribute("aria-pressed", "false"); }
+  function stopPractice() { practice = null; pbtn.textContent = "Watch a practice flight"; say("Practice flight stopped."); }
   pbtn.addEventListener("click", () => {
     if (practice) { stopPractice(); return; }
     practice = { start: Date.now(), ms: 75000 };
-    pbtn.textContent = "Stop the practice flight"; pbtn.setAttribute("aria-pressed", "true");
+    pbtn.textContent = "Stop the practice flight"; say("Practice flight started.");
     if (calm) { clearTimeout(timer); loop(); }
   });
 
@@ -499,14 +500,14 @@
     if (!master) { master = ac.createGain(); const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5000; master.connect(lp).connect(ac.destination); }
     await ac.resume();
     master.gain.setValueAtTime(level(), ac.currentTime);
-    on = true; rbtn.textContent = "Turn off the radio"; rbtn.setAttribute("aria-pressed", "true");
+    on = true; rbtn.textContent = "Turn off the radio";
     startStation(station, true);
   }
   function radioOff() {
     stopStation(); on = false;
     if (master) master.gain.setTargetAtTime(0, ac.currentTime, 0.05);
     setTimeout(() => { if (!on && ac) ac.suspend(); }, 300);
-    rbtn.textContent = "Turn on North Pole Radio"; rbtn.setAttribute("aria-pressed", "false");
+    rbtn.textContent = "Turn on North Pole Radio";
     now.textContent = "The radio is off.";
   }
   rbtn.addEventListener("click", () => (on ? radioOff() : radioOn()));
@@ -522,7 +523,7 @@
     const eta = Date.parse(bbtn.dataset.eta), who = bbtn.dataset.place, at = eta - 60 * MIN;
     let armed = false;
     try { armed = localStorage.getItem("santa-bedtime") === String(eta); } catch {}
-    const show = () => { bbtn.setAttribute("aria-pressed", String(armed)); bbtn.textContent = armed ? "Bedtime reminder is on" : "Remind me here an hour before"; };
+    const show = () => { bbtn.textContent = armed ? "Turn off the bedtime reminder" : "Remind me here an hour before"; };
     show();
     bbtn.addEventListener("click", async () => {
       armed = !armed;
