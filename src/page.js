@@ -63,7 +63,7 @@ ${UMAMI_ID ? `<script async defer src="https://stats.gatewayy.net/script.js" dat
 <p class="lead">Follow Santa's sleigh around the world on Christmas Eve, find out when he'll reach your town, and check the weather for his visit.</p>
 ${r.preview ? `<p class="note" role="status">This is a preview of ${esc(new Date(r.at).toLocaleString("en-US", { timeZone: r.place.tz, dateStyle: "full", timeStyle: "short" }))}. <a href="${esc(selfLink)}">See right now</a>.</p>` : ""}
 ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
-${adventSeason(r.at, r.place.tz) ? `<p><a href="/advent">Open the North Pole Datacenter Advent Calendar</a>: 24 doors in a server rack, one silly surprise a day.</p>` : ""}
+${adventSeason(r.at, r.place.tz) ? `<p><a href="/advent">Open the Workshop Advent Calendar</a>: 24 little doors, one silly surprise a day.</p>` : ""}
 
 <h2 id="now-h">Where's Santa right now?</h2>
 <div class="card" id="now-card" data-live="${r.live ? 1 : 0}" data-liftoff="${esc(r.liftoff)}">${nowHtml(r)}</div>

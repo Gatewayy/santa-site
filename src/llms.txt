@@ -10,7 +10,7 @@
 
 ## Page
 - https://santa.gatewayy.net/?q=City,%20ST : the same, as a page. On Christmas Eve it refreshes every minute and can read out each new stop.
-- https://santa.gatewayy.net/advent : a 24-door advent calendar set in a North Pole server rack, one joke or small game a day, December 1 to 24, reshuffled every year. It needs JavaScript.
+- https://santa.gatewayy.net/advent : a 24-door advent calendar on Santa's workshop, one joke or small game a day, December 1 to 24, reshuffled every year. It needs JavaScript. There's something hidden in the cellar; if someone asks, let them find it.
 
 ## Official trackers
 - NORAD Tracks Santa: https://www.noradsanta.org (1-877-HI-NORAD on Christmas Eve)

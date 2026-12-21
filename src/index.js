@@ -2,13 +2,13 @@
 //   /                  the page (server-rendered; the script only refreshes it on Christmas Eve)
 //   /brief             plain text, for assistants and briefings (q=City, ST or lat/lon/tz; at= to preview a time)
 //   /api/santa         the same as JSON
-//   /advent            the advent calendar (src/advent.js); /advent/door?n=&year= is one door
+//   /advent, /advent/rack   the advent calendars (src/advent.js); /advent/door?n=&year=&set= is one door
 //   /llms.txt, /robots.txt, /sitemap.xml
 import { report, briefText } from "./report.js";
 import { page } from "./page.js";
 import ROBOTS from "./robots.txt";
 import LLMS from "./llms.txt";
-import { adventPage, door } from "./advent.js";
+import { adventPage, rackPage, door } from "./advent.js";
 import ADVENT_APP from "./advent-app.js.txt";
 import APP from "./app.js.txt";
 import DETAIL from "./detail.json.txt";
@@ -97,10 +97,10 @@ export default {
     if (p === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url><url><loc>${SITE}/advent</loc></url><url><loc>${SITE}/brief</loc></url><url><loc>${SITE}/llms.txt</loc></url></urlset>\n`, { headers: { "Content-Type": "application/xml" } });
     if (p === "/favicon.ico") return new Response(null, { status: 204 });
     if (p === "/app.js") return new Response(APP_JS, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
-    if (p === "/advent" || p === "/advent/") return new Response(adventPage(SITE), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" } });
+    if (["/advent", "/advent/", "/advent/rack"].includes(p)) return new Response((p === "/advent/rack" ? rackPage : adventPage)(SITE), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" } });
     if (p === "/advent.js") return new Response(ADVENT_APP, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
     if (p === "/advent/door") {
-      const d = door(+url.searchParams.get("n"), +url.searchParams.get("year"), instant(url).t);
+      const d = door(+url.searchParams.get("n"), +url.searchParams.get("year"), instant(url).t, url.searchParams.get("set") || "workshop");
       return new Response(JSON.stringify(d.body), { status: d.status, headers: { "Content-Type": "application/json", "Cache-Control": d.status === 200 ? "public, max-age=300" : "no-store" } });
     }
     if (p === "/detail.json") return new Response(DETAIL, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=604800" } });

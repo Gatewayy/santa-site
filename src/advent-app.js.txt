@@ -1,6 +1,7 @@
-// The advent calendar's doors (src/advent.js has the page and what's inside them). Bump advent.js?v= on every change.
+// Both advent calendars' doors (src/advent.js has the pages; the body's data-set says which one this is). Bump advent.js?v= on every change.
 (() => {
   const $ = (id) => document.getElementById(id);
+  const SET = document.body.dataset.set, KEY = SET === "rack" ? "santa-advent-" : "santa-workshop-";
   const at = new URLSearchParams(location.search).get("at");
   const parsed = at ? Date.parse(/^\d{4}-\d\d-\d\d$/.test(at) ? at + "T12:00" : at) : NaN;
   const preview = isFinite(parsed), now = () => preview ? new Date(parsed) : new Date();
@@ -9,8 +10,8 @@
   const calYear = (d) => d.getMonth() === 0 && d.getDate() <= 6 ? d.getFullYear() - 1 : d.getFullYear();
   const unlocked = (d) => calYear(d) < d.getFullYear() ? 24 : d.getMonth() === 11 ? Math.min(24, d.getDate()) : 0;
   let year = calYear(now()), days = unlocked(now()), opened = load();
-  function load() { if (preview) return {}; try { return JSON.parse(store.get("santa-advent-" + year)) || {}; } catch { return {}; } }
-  const save = () => { if (!preview) store.set("santa-advent-" + year, JSON.stringify(opened)); };
+  function load() { if (preview) return {}; try { return JSON.parse(store.get(KEY + year)) || {}; } catch { return {}; } }
+  const save = () => { if (!preview) store.set(KEY + year, JSON.stringify(opened)); };
   const say = (s) => { const a = $("announce"); a.textContent = ""; setTimeout(() => { a.textContent = s; }, 60); };
   const nextShut = () => { for (let n = 1; n <= days; n++) if (!opened[n]) return n; return 0; };
 
@@ -18,14 +19,14 @@
     const d = now(), today = d.getMonth() === 11 && d.getDate() <= 24 ? d.getDate() : 0;
     for (let n = 1; n <= 24; n++) {
       const li = $("d" + n), locked = n > days, b = li.querySelector(".blade");
-      li.className = (locked ? "locked" : opened[n] ? "opened" : "ready") + (n === today ? " today" : "");
+      li.className = "d " + (locked ? "locked" : opened[n] ? "opened" : "ready") + (n === today ? " today" : "");
       b.setAttribute("aria-disabled", locked);
       li.querySelector(".name").textContent = opened[n] && !locked ? opened[n] : "";
       li.querySelector(".s").textContent = locked ? "Sealed until December " + n : opened[n] ? "" : n === today ? "Today's door" : "Ready to open";
     }
     let count = 0; for (let n = 1; n <= days; n++) if (opened[n]) count++;
-    $("progress").textContent = !days ? "The rack is being restocked. Door 1 opens December 1." :
-      count === 24 ? "All 24 doors are open. That's the whole rack." :
+    $("progress").textContent = !days ? (SET === "rack" ? "The rack is being restocked." : "The elves are filling the doors.") + " Door 1 opens December 1." :
+      count === 24 ? "All 24 doors are open. " + (SET === "rack" ? "That's the whole rack." : "That's the whole workshop.") :
       count + " of 24 doors opened. " + (count === days ? "Next one unlocks December " + (days + 1) + "." : days - count + (days - count === 1 ? " is" : " are") + " ready for you.");
     const n = nextShut(), nb = $("next");
     if (!n && document.activeElement === nb) { nb.textContent = "You're all caught up"; }
@@ -34,14 +35,15 @@
 
   async function open(n, jump) {
     const li = $("d" + n), b = li.querySelector(".blade"), tray = $("t" + n);
-    if (n > days) { say("Door " + n + " is sealed until December " + n + ". The elves are still cabling it."); return; }
+    if (n > days) { say("Door " + n + " is sealed until December " + n + ". The elves are still " + (SET === "rack" ? "cabling it." : "getting it ready.")); return; }
     if (!tray.hidden && !jump) { tray.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
     if (!tray.dataset.ok) {
       try {
-        const r = await fetch("/advent/door?n=" + n + "&year=" + year + (preview ? "&at=" + encodeURIComponent(new Date(parsed).toISOString()) : ""));
+        const r = await fetch("/advent/door?n=" + n + "&year=" + year + "&set=" + SET + (preview ? "&at=" + encodeURIComponent(new Date(parsed).toISOString()) : ""));
         const d = await r.json();
         if (!r.ok) throw new Error(d.error);
-        tray.innerHTML = d.html; tray.dataset.ok = 1; tray.dataset.title = d.title;
+        tray.innerHTML = d.html;
+        if (SET !== "rack") tray.prepend(el("p", { className: "tt", textContent: d.title })); tray.dataset.ok = 1; tray.dataset.title = d.title;
         if (d.kind) KINDS[d.kind](tray, d.data || {}, "x" + n);
       } catch (e) {
         tray.textContent = "This door is stuck. Check your connection and try again."; tray.hidden = false; b.setAttribute("aria-expanded", "true"); say(tray.textContent);
@@ -51,7 +53,7 @@
     tray.hidden = false; b.setAttribute("aria-expanded", "true");
     if (!opened[n]) { opened[n] = tray.dataset.title; save(); }
     paint();
-    if (jump) { b.focus({ preventScroll: true }); li.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+    if (jump) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
     else say("Door " + n + ": " + tray.dataset.title);
   }
 
@@ -91,6 +93,20 @@
         o.replaceChildren(el("p", { textContent: "Welcome aboard, " + a + "-" + b + "-" + String(rack).padStart(2, "0") + "." }), el("p", { textContent: "Department: " + job + ". Your badge is in the mail. Your hat is not optional." }));
       });
     },
+    elfname(box, _, id) {
+      nameForm(box, id, "Get my elf name", (v, o) => {
+        const k = v.toLowerCase(), a = pick(["Jingle", "Tinsel", "Pepper", "Nutmeg", "Snowy", "Sugar", "Merry", "Holly", "Twinkle", "Ginger", "Bramble", "Figgy"], k, "a"), b = pick(["Sparkletoes", "Mittens", "McSnuggle", "Puddingfoot", "Bellbottom", "Marshmallow", "Frostywhiskers", "Buttonboots", "Snickerdoodle", "Plumcake", "Wobblehat", "Cocoabeard"], k, "b");
+        const job = pick(["Chief Bow Straightener", "Reindeer Ear Scratcher", "Official Cookie Taster", "Head of Glitter Cleanup", "Teddy Bear Hugger, Second Class", "Night Watch, Gumdrop Department", "Keeper of the Good Scissors", "Sleigh Bell Listener"], k, "j");
+        o.replaceChildren(el("p", { textContent: "Welcome, " + a + " " + b + "!" }), el("p", { textContent: "Your job: " + job + ". Your hat's on the hook by the door. It has a bell on it. They all do." }));
+      });
+    },
+    nicelist(box, _, id) {
+      nameForm(box, id, "Look in the book", (v, o) => {
+        const k = v.toLowerCase();
+        o.replaceChildren(el("p", { textContent: v + ": " + pick(["Nice.", "Very nice.", "Nice, underlined twice.", "Nice. There's a gold star, slightly crooked.", "Nice, with a smudge that might be jam."], k, "n") }),
+          el("p", { textContent: "Note in the margin: " + pick(["Lets other people have the last cookie. Usually.", "Sings in the car. Knows every word.", "Peeked at a present once and still feels bad about it.", "Waves at dogs.", "Said \"you shouldn't have\" and meant it.", "Always asks how you are, and then listens.", "There was an incident with a cake. All is forgiven."], k, "m") }));
+      });
+    },
     quiz(box, d) {
       const o = out(), row = el("div", { className: "row" });
       d.options.forEach((t, i) => row.append(el("button", { type: "button", textContent: t, onclick: () => { o.textContent = i === d.answer ? d.yes : t + "? " + d.no; } })));
@@ -105,20 +121,20 @@
       box.append(el("button", { type: "button", textContent: d.button, onclick: () => { o.textContent = d.steps[i++] || d.done; } }), o);
     },
     globe(box, d) {
-      const o = out(), next = dealer(d.items), g = el("div", { className: "globe" }, el("span", { className: "r" }));
+      const o = out(), next = dealer(d.items), g = el("div", { className: "globe " + (d.scene || "") }, el("span", { className: "r" }));
       g.setAttribute("aria-hidden", "true");
       for (let i = 0; i < 26; i++) { const f = el("i"); f.style.cssText = "left:" + Math.random() * 95 + "%;top:" + (10 + Math.random() * 80) + "%;animation-delay:" + Math.random() * .8 + "s;animation-fill-mode:backwards"; g.append(f); }
       box.append(g, el("button", { type: "button", textContent: d.button, onclick: () => { g.classList.remove("go"); void g.offsetWidth; g.classList.add("go"); o.textContent = next(); } }), o);
     },
-    cables(box) {
+    cables(box, d) {
       const WANT = ["Red", "Green", "Blue", "Gold", "White"], C = { Red: "#d3263f", Green: "#23894a", Blue: "#2f6fe0", Gold: "#e0a800", White: "#f4f4f4" };
       const now = ["Gold", "Red", "White", "Blue", "Green"];
       const list = el("ol", { className: "cables" }), row = el("div", { className: "row" }), o = out(); let moves = 0;
-      list.setAttribute("role", "list"); list.setAttribute("aria-label", "Ports, left to right");
+      list.setAttribute("role", "list"); list.setAttribute("aria-label", d.label || "Ports, left to right");
       const draw = () => list.replaceChildren(...now.map((c, i) => { const li = el("li", {}, String(i + 1), el("br"), c); li.style.setProperty("--c", C[c]); return li; }));
       for (let i = 0; i < 4; i++) row.append(el("button", { type: "button", textContent: "Swap " + (i + 1) + " and " + (i + 2), onclick: () => {
         [now[i], now[i + 1]] = [now[i + 1], now[i]]; moves++; draw();
-        o.textContent = now.join() === WANT.join() ? "Link up! All the lights are on, in " + moves + (moves === 1 ? " swap." : " swaps.") + (moves <= 6 ? " It can't be done in fewer." : "") + " Photograph it before anyone touches it." : "Ports now: " + now.join(", ").toLowerCase() + ".";
+        o.textContent = now.join() === WANT.join() ? (d.win || "Link up! All the lights are on, in") + " " + moves + (moves === 1 ? " swap." : " swaps.") + (moves <= 6 ? " It can't be done in fewer." : "") + " " + (d.end || "Photograph it before anyone touches it.") : (d.now || "Ports now:") + " " + now.join(", ").toLowerCase() + ".";
       } }));
       draw(); box.append(list, row, o);
     },
@@ -134,13 +150,32 @@
     },
   };
 
-  document.querySelector(".rack").addEventListener("click", (e) => { const b = e.target.closest(".blade"); if (b) open(+b.dataset.n); });
+  document.querySelector("main").addEventListener("click", (e) => { const b = e.target.closest(".blade"); if (b) open(+b.dataset.n); });
   $("next").addEventListener("click", () => { const n = nextShut(); if (n) open(n, true); });
   $("reset").addEventListener("click", () => {
     opened = {}; save();
     for (let n = 1; n <= 24; n++) { $("t" + n).hidden = true; $("d" + n).querySelector(".blade").setAttribute("aria-expanded", "false"); }
     paint(); say("Every door is closed again.");
   });
+  // The cellar hatch (workshop only). The rack page itself isn't locked; the keypad is just the fun way in.
+  if ($("hatch")) {
+    const unlock = () => { $("keypad").hidden = true; $("down").hidden = false; $("hatch").textContent = "Cellar. The door's open."; };
+    if (store.get("santa-cellar") === "1") { unlock(); $("code-out").textContent = "The door's still unlocked from last time, and the humming hasn't stopped."; }
+    $("hatch").addEventListener("click", () => { const s = $("stairs"); s.hidden = !s.hidden; $("hatch").setAttribute("aria-expanded", !s.hidden); });
+    let tries = 0;
+    $("code-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = $("code").value.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (v === "912" || v === "sudo") {
+        store.set("santa-cellar", "1"); unlock();
+        $("code-out").textContent = v === "sudo" ? "Well, that shouldn't have worked. You're clearly staff." : "Click. The door swings open. Cold air, blinking lights, and a lot of humming.";
+        $("down").firstElementChild.focus();
+      } else {
+        tries++;
+        $("code-out").textContent = !v ? "The keypad waits." : tries < 3 ? "The keypad blows a raspberry. Not that one." : "The keypad sighs. Eight reindeer and Rudolph make nine. Then the partridge, all the way up to the drummers drumming.";
+      }
+    });
+  }
   if (preview) { $("preview").hidden = false; $("preview").textContent = "This is a preview of " + now().toLocaleDateString("en-US", { dateStyle: "long" }) + ". Doors you open here aren't remembered."; }
   // Midnight with the page open: unlock the new door.
   setInterval(() => { const d = now(); if (calYear(d) !== year) location.reload(); else if (unlocked(d) !== days) { days = unlocked(d); paint(); } }, 30e3);

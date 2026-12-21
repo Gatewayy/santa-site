@@ -1,8 +1,12 @@
-// /advent: the North Pole datacenter advent calendar (Brett, 2026-12-20). A 24U rack; one door a day by the visitor's clock.
+// Two advent calendars (Brett, 2026-12-20), one door a day by the visitor's clock:
+//   /advent        Santa's workshop, for everybody (surprises in src/advent-workshop.js)
+//   /advent/rack   the North Pole datacenter in the cellar, for whoever finds it: the Staff only hatch at the bottom of the
+//                  workshop, keypad code 912. Not linked or listed anywhere else, and noindex, so it stays a discovery.
 // What's behind doors 1-23 is dealt fresh each year from POOL, seeded by the year, so everyone gets the same calendar.
 // Whatever sat out one year is certain to come back the next, and nothing lands on the same door two years running.
 // Adding a surprise: give it a new id and `from: <first year>`. Earlier years, and a December in progress, stay as dealt.
 import { CSS, UMAMI_ID } from "./page.js";
+import { WORKSHOP, WORKSHOP_FINALE } from "./advent-workshop.js";
 
 const pre = (s) => `<pre>${s.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`;
 const p = (...a) => a.map((s) => `<p>${s}</p>`).join("");
@@ -108,31 +112,34 @@ const FINALE = { id: "finale", title: "The change freeze is lifted",
     p(`Handing off to the live tracker. <a href="/">Follow Santa and see when he reaches you</a>.`, "Thanks for opening every door. The rack gets restocked next December. Merry Christmas.") };
 
 const FIRST = 2026, SLOTS = 23;
-function rng(seed) { // mulberry32. The 661 only picks a good first year; changing it re-deals every year.
-  let a = Math.imul(seed + 661, 0x9e3779b1) >>> 0;
+const SETS = { rack: { pool: POOL, finale: FINALE, salt: 661 }, workshop: { pool: WORKSHOP, finale: WORKSHOP_FINALE, salt: 1816 } };
+function rng(seed) { // mulberry32. The salts above only pick a good first year; changing one re-deals every year.
+  let a = Math.imul(seed, 0x9e3779b1) >>> 0;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 function shuffle(list, rand) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // The 24 surprises for a year, door 1 first. Dealt year by year from FIRST so each deal knows the one before it.
-export function deal(year) {
+export function deal(year, set = "workshop") {
+  const { pool, finale, salt } = SETS[set];
   let last = null;
   for (let y = FIRST; y <= Math.max(year, FIRST); y++) {
-    const rand = rng(y), all = POOL.filter((d) => (d.from || FIRST) <= y);
+    const rand = rng(y + salt), all = pool.filter((d) => (d.from || FIRST) <= y);
     const rested = last ? all.filter((d) => !last.includes(d)) : [], others = last ? all.filter((d) => last.includes(d)) : all;
     const picks = [...shuffle(rested, rand), ...shuffle(others, rand)].slice(0, SLOTS);
     let order = shuffle(picks, rand);
     while (last && order.some((d, i) => d === last[i])) order = shuffle(picks, rand);
     last = order;
   }
-  return [...last, FINALE];
+  return [...last, finale];
 }
 
 // One door as JSON. A door stays shut until its day has begun somewhere on Earth (UTC+14); the page itself goes by the visitor's clock.
-export function door(n, year, t) {
+export function door(n, year, t, set) {
+  if (!Object.hasOwn(SETS, set)) return { status: 400, body: { error: "Use set=workshop or set=rack." } };
   if (!(Number.isInteger(n) && n >= 1 && n <= 24 && Number.isInteger(year) && year >= FIRST && year <= 2100)) return { status: 400, body: { error: "Use n=1 to 24 and year=YYYY." } };
   if (t < Date.UTC(year, 11, n) - 14 * 3600e3) return { status: 403, body: { error: "Not yet. The elves are still cabling this one." } };
-  const { id, title, html, kind, data } = deal(year)[n - 1];
+  const { id, title, html, kind, data } = deal(year, set)[n - 1];
   return { status: 200, body: { n, year, id, title, html, kind, data } };
 }
 
@@ -162,34 +169,90 @@ const ADVENT_CSS = `
 @media (prefers-reduced-motion:no-preference){.tray{animation:slide .35s ease-out}.today.ready .led{animation:blink 1.6s 6}.globe.go i{animation:fall 2.4s ease-in}}
 @keyframes slide{from{opacity:0;transform:translateY(-.6rem)}}@keyframes blink{50%{opacity:.25}}@keyframes fall{from{transform:translateY(-8rem)}}`;
 
-export function adventPage(site) {
-  const rows = Array.from({ length: 24 }, (_, i) => i + 1).map((n) => `<li id="d${n}" class="locked"><h3><button type="button" class="blade" data-n="${n}" aria-expanded="false" aria-controls="t${n}"><span class="led" aria-hidden="true"></span><span class="u"><span class="vh">Door </span>${n}</span><span class="t"><span class="name"></span> <span class="s"></span></span><span class="vents" aria-hidden="true"></span></button></h3><div class="tray" id="t${n}" hidden></div></li>`).join("\n");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>North Pole Datacenter Advent Calendar | santa.gatewayy.net</title>
-<meta name="description" content="A 24-door advent calendar in a server rack. One silly surprise a day from December 1 to Christmas Eve, reshuffled every year.">
+const HOUSE_CSS = `
+.house{margin:1rem 0;filter:drop-shadow(0 3px 8px #0004)}
+.roof{height:5.5rem;background:#8f1d2c;clip-path:polygon(50% 0,100% 100%,0 100%);position:relative}
+.roof::after{content:"";position:absolute;inset:0;background:#fff;clip-path:polygon(50% 0,100% 100%,91% 100%,50% 17%,9% 100%,0 100%)}
+.wall{background:#9a5b2c;border:4px solid #fff;border-top:0;border-radius:0 0 12px 12px;padding:.9rem .7rem .7rem}
+.doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense;gap:.6rem}
+@media (min-width:38rem){.doors{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.d{display:contents}.doors h3{margin:0}
+.blade{position:relative;display:block;width:100%;height:5.4rem;padding:0;border:3px solid #fff;border-radius:2.6rem 2.6rem 4px 4px;background:#ffe9a8;color:#fff;overflow:visible}
+.leaf{position:absolute;inset:0;display:grid;place-items:center;border-radius:2.4rem 2.4rem 1px 1px;background:var(--dc);font:700 1.5rem/1 Georgia,"Times New Roman",serif;transform-origin:left center}
+.leaf::after{content:"";position:absolute;right:.5rem;top:58%;width:.5rem;height:.5rem;border-radius:50%;background:#ffd36b}
+.d:nth-child(4n+1){--dc:#a3142a}.d:nth-child(4n+2){--dc:#1f6b3a}.d:nth-child(4n+3){--dc:#1d4f91}.d:nth-child(4n){--dc:#6b2a6f}
+.locked .leaf{background:#46525f}.locked .leaf::after{background:#aeb9c4}.locked .blade{cursor:default}
+.today .blade{border-color:#ffd36b;box-shadow:0 0 0 3px #ffd36b,0 0 14px #ffd36b}
+.opened .leaf{transform:perspective(14rem) rotateY(-38deg);box-shadow:4px 0 8px #0005}
+.blade:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 8px #0b1426}
+.tray{grid-column:1/-1;background:var(--card);color:var(--ink);border-radius:8px;border-top:5px solid var(--dc);padding:.8rem 1rem}
+.tt{font:700 1.2rem/1.3 Georgia,"Times New Roman",serif;margin:0 0 .5rem}.tt .small{font-family:system-ui,sans-serif;font-weight:400}
+.cellar{margin-top:1rem;border-top:4px dashed #6d3c18;padding-top:.7rem;text-align:center}
+.hatch{background:#3a2412;border:2px solid #6d3c18;color:#f3dfc6;font-size:.92rem}.hatch:hover{border-color:#f3dfc6}
+.stairs{background:#1c1209;color:#f6e8d6;border-radius:8px;padding:.8rem 1rem;margin-top:.6rem;text-align:left}.stairs a{color:#ffd36b}
+.stairs form{margin:.6rem 0}.stairs input{min-width:0;width:9rem}
+.village{background:linear-gradient(#17305c 68%,#eef3fa 68%)}
+.village .r{left:2.9rem;bottom:2.2rem;width:3rem;height:2rem;border-radius:0;background:linear-gradient(90deg,transparent 40%,#ffd36b 40% 60%,transparent 60%),#a3142a}
+.village .r::before{content:"";position:absolute;left:-.3rem;top:-1.5rem;border:1.8rem solid transparent;border-top:0;border-bottom:1.5rem solid #fff}
+@media (prefers-reduced-motion:no-preference){.leaf{transition:transform .5s}}`;
+
+const head = (site, path, title, desc, css, extra = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} | santa.gatewayy.net</title>
+<meta name="description" content="${desc}">${extra}
 <meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
-<link rel="canonical" href="${site}/advent">
+<link rel="canonical" href="${site}${path}">
 <script async defer src="https://stats.gatewayy.net/script.js" data-website-id="${UMAMI_ID}" data-domains="santa.gatewayy.net" data-performance="true" data-do-not-track="true"></script>
-<style>${CSS}${ADVENT_CSS}</style></head><body><main>
-<p class="snow" aria-hidden="true">✶ ✷ ✶ ✷ ✶</p>
-<h1>North Pole Datacenter Advent Calendar</h1>
-<p class="lead">One rack, 24 doors, one silly surprise a day until Christmas Eve.</p>
+<style>${CSS}${css}</style></head>`;
+const top = (lead) => `<p class="lead">${lead}</p>
 <p class="note" id="preview" hidden></p>
 <noscript><p class="note">The doors need JavaScript to open. <a href="/">The Santa tracker</a> works without it.</p></noscript>
 <p id="progress"></p>
 <div class="row"><button type="button" id="next" hidden></button></div>
-<div id="announce" class="vh" aria-live="polite"></div>
+<div id="announce" class="vh" aria-live="polite"></div>`;
+const rules = `<h2>House rules</h2>
+<p>Doors unlock at midnight on your own clock. If you're late, the earlier ones are all waiting for you. What's behind each door is reshuffled every year, and some surprises sit a year out, so next December will be different. It all stays open through January 6.</p>
+<p>The page remembers which doors you've opened in this browser and nowhere else.</p><p><button type="button" id="reset">Close every door and start over</button></p>
+</main>`;
+const foot = (back, made) => `<footer class="sf"><p>${back} No ads, no accounts, no cookies. Visits and page speed are counted with my own self-hosted stats. ${made} Made by <a href="https://gatewayy.net">Brett Elliff</a>.</p>
+<h2>Support</h2><p><a href="https://ko-fi.com/brettelliff">Support these sites on Ko-fi</a>. They're free and ad-free.</p>
+<h2>More sites by Brett</h2><p><a href="https://accessibleweather.com">accessibleweather.com</a>, the weather for screen readers; <a href="https://iss.gatewayy.net">iss.gatewayy.net</a>, when the space station passes over; <a href="https://gatewayy.net/projects/">all projects</a>.</p></footer>
+<script src="/advent.js?v=2" defer></script>
+</body></html>`;
+const DOORS = Array.from({ length: 24 }, (_, i) => i + 1);
+
+// The workshop: 24 little doors on a gingerbread house, and the cellar hatch under them.
+export function adventPage(site) {
+  const doors = DOORS.map((n) => `<div class="d locked" id="d${n}"><h3><button type="button" class="blade" data-n="${n}" aria-expanded="false" aria-controls="t${n}"><span class="leaf"><span><span class="vh">Door </span>${n}</span></span><span class="vh"><span class="name"></span> <span class="s"></span></span></button></h3><div class="tray" id="t${n}" hidden></div></div>`).join("\n");
+  return `${head(site, "/advent", "Santa's Workshop Advent Calendar", "A 24-door advent calendar on a gingerbread workshop. One silly surprise a day from December 1 to Christmas Eve, reshuffled every year.", ADVENT_CSS + HOUSE_CSS)}<body data-set="workshop"><main>
+<p class="snow" aria-hidden="true">✶ ✷ ✶ ✷ ✶</p>
+<h1>Santa's Workshop Advent Calendar</h1>
+${top("Twenty-four little doors, and one silly surprise a day until Christmas Eve.")}
+<h2 id="doors-h">The workshop</h2>
+<div class="house"><div class="roof" aria-hidden="true"></div><div class="wall">
+<div class="doors" role="group" aria-labelledby="doors-h">
+${doors}
+</div>
+<div class="cellar"><button type="button" class="hatch" id="hatch" aria-expanded="false" aria-controls="stairs">Cellar. Staff only.</button>
+<div class="stairs" id="stairs" hidden><div id="keypad"><p>It's locked. Something down there is humming. There's a keypad, and a note stuck to it:</p>
+<p><em>"Forgot the code AGAIN? It's how many reindeer pull the sleigh, counting Rudolph, and then how many days of Christmas in the song. Three digits. Don't write it down. Pip"</em></p>
+<form id="code-form"><div><label for="code">Code</label><input type="text" id="code" inputmode="numeric" autocomplete="off" maxlength="12"></div><button type="submit">Try it</button></form></div>
+<p id="code-out" role="status"></p><p id="down" hidden><a href="/advent/rack">Go down the stairs</a></p></div></div>
+</div></div>
+${rules}
+${foot('<a href="/">Back to the Santa tracker</a>.', "Unless a door says it's true, it's made up.")}`;
+}
+
+// The cellar: the datacenter rack.
+export function rackPage(site) {
+  const rows = DOORS.map((n) => `<li id="d${n}" class="locked"><h3><button type="button" class="blade" data-n="${n}" aria-expanded="false" aria-controls="t${n}"><span class="led" aria-hidden="true"></span><span class="u"><span class="vh">Door </span>${n}</span><span class="t"><span class="name"></span> <span class="s"></span></span><span class="vents" aria-hidden="true"></span></button></h3><div class="tray" id="t${n}" hidden></div></li>`).join("\n");
+  return `${head(site, "/advent/rack", "North Pole Datacenter Advent Calendar", "The cellar under Santa's workshop.", ADVENT_CSS, '<meta name="robots" content="noindex">')}<body data-set="rack"><main>
+<p class="snow" aria-hidden="true">✶ ✷ ✶ ✷ ✶</p>
+<h1>North Pole Datacenter Advent Calendar</h1>
+${top("You found the cellar. This is what keeps Christmas running: one rack, 24 doors of its own, and one very specific joke a day.")}
 <h2 id="rack-h">The rack</h2>
 <ol class="rack" role="list" aria-labelledby="rack-h">
 ${rows}
 </ol>
-<h2>House rules</h2>
-<p>Doors unlock at midnight on your own clock. If you're late, the earlier ones are all waiting for you. What's behind each door is reshuffled every year, and some surprises sit a year out, so next December will be different. It all stays open through January 6.</p>
-<p>The page remembers which doors you've opened in this browser and nowhere else. <button type="button" id="reset">Close every door and start over</button></p>
-</main>
-<footer class="sf"><p><a href="/">Back to the Santa tracker</a>. No ads, no accounts, no cookies. Visits and page speed are counted with my own self-hosted stats. Everything behind the doors is made up. Made by <a href="https://gatewayy.net">Brett Elliff</a>.</p>
-<h2>Support</h2><p><a href="https://ko-fi.com/brettelliff">Support these sites on Ko-fi</a>. They're free and ad-free.</p>
-<h2>More sites by Brett</h2><p><a href="https://accessibleweather.com">accessibleweather.com</a>, the weather for screen readers; <a href="https://iss.gatewayy.net">iss.gatewayy.net</a>, when the space station passes over; <a href="https://gatewayy.net/projects/">all projects</a>.</p></footer>
-<script src="/advent.js?v=1" defer></script>
-</body></html>`;
+${rules}
+${foot('<a href="/advent">Back up to the workshop</a>, or <a href="/">to the Santa tracker</a>.', "Everything behind the doors is made up.")}`;
 }
