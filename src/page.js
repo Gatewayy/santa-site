@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const n0 = (x) => Math.round(x).toLocaleString("en-US");
 export const UMAMI_ID = "0265ef04-8958-4b14-adc7-7bf089739dc2"; // Umami "Santa" on stats.gatewayy.net
 
-const CSS = `html{font-size:clamp(1rem,.94rem + .16vw,1.15rem)}
+export const CSS = `html{font-size:clamp(1rem,.94rem + .16vw,1.15rem)}
 :root{color-scheme:light dark;--bg:#f7f4ee;--ink:#1d2430;--muted:#4f5868;--card:#fff;--line:#d9d3c7;--red:#a3142a;--green:#1f6b3a;--link:#9c1328;--gold:#7a5a00}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1426;--ink:#eef2f8;--muted:#b4bfd0;--card:#12203a;--line:#2a3b5c;--red:#ff8a99;--green:#7fd8a0;--link:#ffb3bd;--gold:#ffd36b}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -40,6 +40,12 @@ export function nowHtml(r) {
   return h;
 }
 
+// The advent calendar's link shows December 1 to January 6 in the visitor's time zone.
+function adventSeason(at, tz) {
+  const [m, d] = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "numeric", day: "numeric" }).format(new Date(at)).split("/").map(Number);
+  return m === 12 || (m === 1 && d <= 6);
+}
+
 export function page(r, { q, approx, site }) {
   const v = r.visitWeather, pw = r.poleWeather;
   const visit = v && !v.tooFar && v.text ? `<p><strong>Weather for his visit:</strong> ${esc(v.text)}. ${esc(v.sleigh)}</p>${v.white ? `<p><strong>White Christmas?</strong> ${esc(v.white)}</p>` : ""}`
@@ -57,6 +63,7 @@ ${UMAMI_ID ? `<script async defer src="https://stats.gatewayy.net/script.js" dat
 <p class="lead">Follow Santa's sleigh around the world on Christmas Eve, find out when he'll reach your town, and check the weather for his visit.</p>
 ${r.preview ? `<p class="note" role="status">This is a preview of ${esc(new Date(r.at).toLocaleString("en-US", { timeZone: r.place.tz, dateStyle: "full", timeStyle: "short" }))}. <a href="${esc(selfLink)}">See right now</a>.</p>` : ""}
 ${r.notFound ? `<p class="note" role="status">${esc(r.notFound)}</p>` : ""}
+${adventSeason(r.at, r.place.tz) ? `<p><a href="/advent">Open the North Pole Datacenter Advent Calendar</a>: 24 doors in a server rack, one silly surprise a day.</p>` : ""}
 
 <h2 id="now-h">Where's Santa right now?</h2>
 <div class="card" id="now-card" data-live="${r.live ? 1 : 0}" data-liftoff="${esc(r.liftoff)}">${nowHtml(r)}</div>
