@@ -160,7 +160,7 @@
     ctx.rotate(west ? -tilt : tilt);
     const lw = (k) => Math.max(1, s * k);
     const gallop = calm ? 0 : Math.sin(f / 4);
-    // reindeer: three pairs, Rudolph out front
+    // reindeer: four in a line, Rudolph out front
     const deer = (dx, dy, k, lead) => {
       const bx = s * dx, by = s * dy, leg = gallop * (k % 2 ? 1 : -1);
       ctx.strokeStyle = "#6e4526"; ctx.lineWidth = lw(0.09); ctx.lineCap = "round";
@@ -181,16 +181,26 @@
       ctx.stroke();
       ctx.fillStyle = "#1b1b1b"; ctx.beginPath(); ctx.arc(bx + s * 0.6, by - s * 0.39, s * 0.025, 0, 7); ctx.fill(); // eye
       ctx.fillStyle = "#d4223a"; ctx.fillRect(bx + s * 0.22, by - s * 0.2, s * 0.08, s * 0.32); // harness collar
-      if (lead) return { nx: bx + s * 0.72, ny: by - s * 0.33 };
+      ctx.fillRect(bx - s * 0.08, by - s * 0.2, s * 0.07, s * 0.4); // belly band
+      const collar = { cx: bx + s * 0.26, cy: by - s * 0.02, rx: bx - s * 0.36, ry: by + s * 0.02 };
+      if (lead) return { ...collar, nx: bx + s * 0.72, ny: by - s * 0.33 };
       ctx.fillStyle = "#3a2413"; ctx.beginPath(); ctx.arc(bx + s * 0.71, by - s * 0.33, s * 0.04, 0, 7); ctx.fill();
-      return null;
+      return collar;
     };
     const bob = (k) => (calm ? 0 : Math.sin(f / 6 + k) * s * 0.05);
     // reins from the sleigh to each pair
     ctx.strokeStyle = "rgba(120,70,35,.9)"; ctx.lineWidth = lw(0.04);
     ctx.beginPath(); ctx.moveTo(s * 0.45, -s * 0.35); ctx.lineTo(s * 4.45, -s * 0.12 + bob(3)); ctx.stroke();
     let noseAt = null;
-    for (let k = 1; k <= 4; k++) { const r = deer(1.3 + k * 1.05, -s * 0 + bob(k) / s, k, k === 4); if (r) noseAt = r; }
+    const team = [];
+    for (let k = 1; k <= 4; k++) { const r = deer(1.3 + k * 1.05, -s * 0 + bob(k) / s, k, k === 4); team.push(r); if (r.nx != null) noseAt = r; }
+    // traces: the harness that actually pulls the sleigh, from the dashboard to each reindeer's collar in turn
+    // (the reins above are only for steering)
+    ctx.strokeStyle = "#5a2a14"; ctx.lineWidth = lw(0.06); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(s * 0.9, s * 0.02);
+    for (const d of team) { ctx.lineTo(d.rx, d.ry); ctx.lineTo(d.cx, d.cy); }
+    ctx.stroke();
+    if (s > 14) { ctx.fillStyle = "#f3c94f"; for (const d of team) { ctx.beginPath(); ctx.arc(d.cx, d.cy + s * 0.12, s * 0.045, 0, 7); ctx.fill(); } } // a bell on each collar when zoomed in
     // Rudolph's nose
     const { nx, ny } = noseAt, gr = s * (0.5 + glow * 1.3);
     const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, gr); g.addColorStop(0, `rgba(255,60,60,${0.35 + glow * 0.6})`); g.addColorStop(1, "rgba(255,60,60,0)");

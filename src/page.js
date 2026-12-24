@@ -145,6 +145,6 @@ ${new Date(r.you.eta).getTime() > Date.parse(r.at) ? `<h3>Bedtime reminder</h3><
   setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
 })();
 </script>
-<script src="/app.js?v=6" defer></script>
+<script src="/app.js?v=7" defer></script>
 </body></html>`;
 }
