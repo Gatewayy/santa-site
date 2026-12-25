@@ -9,7 +9,7 @@ export const CSS = `html{font-size:clamp(1rem,.94rem + .16vw,1.15rem)}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1426;--ink:#eef2f8;--muted:#b4bfd0;--card:#12203a;--line:#2a3b5c;--red:#ff8a99;--green:#7fd8a0;--link:#ffb3bd;--gold:#ffd36b}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
 @media (prefers-color-scheme:dark){body{background:radial-gradient(1200px 500px at 70% -10%,#1b3263 0%,transparent 60%),var(--bg)}}
-main,footer{max-width:44rem;margin:0 auto;padding:0 1rem}main{padding-top:1.5rem}
+main,footer{max-width:44rem;margin:0 auto;padding:0 max(1rem,env(safe-area-inset-right)) 0 max(1rem,env(safe-area-inset-left))}main{padding-top:max(1.5rem,env(safe-area-inset-top))}
 h1{font-size:2rem;line-height:1.2;margin:.2rem 0 .3rem;color:var(--red)}h2{font-size:1.3rem;margin:2rem 0 .5rem;color:var(--green)}h3{font-size:1.05rem;margin:1.2rem 0 .3rem}
 a{color:var(--link)}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .lead{font-size:1.1rem;margin:.2rem 0 .8rem}.small,.meta{color:var(--muted);font-size:.92rem}
@@ -26,20 +26,17 @@ footer.sf{margin-top:3rem;padding-bottom:2rem;border-top:1px solid var(--line)}f
 .snow{letter-spacing:.3rem;color:var(--muted)}
 figure.sky{margin:.6rem 0}figure.sky canvas{display:block;width:100%;aspect-ratio:2/1;border-radius:12px;border:1px solid var(--line);background:#071225}
 figure.sky figcaption{margin-top:.4rem;font-weight:600}
-#sky-stage:fullscreen,#sky-stage.big{background:#071225;color:#eef2f8;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:max(.6rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) max(.6rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));overflow:auto}
+#sky-stage:fullscreen,#sky-stage.big{background:#071225;color:#eef2f8;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 max(.6rem,env(safe-area-inset-right)) max(.8rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));overflow:hidden}
 #sky-stage.big{position:fixed;inset:0;z-index:1000}
-#sky-stage:fullscreen figure.sky,#sky-stage.big figure.sky{margin:0;width:min(100%,calc((100dvh - 8.5rem) * 2))}
-#sky-stage:fullscreen figure.sky canvas,#sky-stage.big figure.sky canvas{border-color:#2a3b5c}
-#sky-stage:fullscreen figcaption,#sky-stage.big figcaption{text-align:center}
-#sky-stage:fullscreen .sky-ctl,#sky-stage.big .sky-ctl{justify-content:center}
-#sky-stage:fullscreen button,#sky-stage.big button{background:#12203a;color:#eef2f8;border-color:#2a3b5c}
+#sky-stage:fullscreen figure.sky,#sky-stage.big figure.sky{margin:0;width:100%;display:contents}
+#sky-stage:fullscreen figure.sky canvas,#sky-stage.big figure.sky canvas{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;z-index:0}
+#sky-stage:fullscreen::before,#sky-stage.big::before{content:"";position:absolute;left:0;right:0;bottom:0;height:14rem;background:linear-gradient(to bottom,rgba(7,18,37,0),rgba(7,18,37,.88) 55%);z-index:1;pointer-events:none}
+#sky-stage:fullscreen figcaption,#sky-stage.big figcaption,#sky-stage:fullscreen .turn,#sky-stage.big .turn,#sky-stage:fullscreen .sky-ctl,#sky-stage.big .sky-ctl{position:relative;z-index:2;text-align:center;justify-content:center;text-shadow:0 1px 3px #000}
+#sky-stage:fullscreen button,#sky-stage.big button{background:#12203a;color:#eef2f8;border-color:#2a3b5c;text-shadow:none}
 #sky-stage:fullscreen button[aria-pressed=true],#sky-stage.big button[aria-pressed=true]{background:#ffd36b;color:#071225;border-color:#ffd36b}
-html.big-on,html.big-on body{overflow:hidden}
-#sky-stage .turn{display:none;margin:.2rem 0 0;font-size:.9rem;color:#b4bfd0;text-align:center}
-@media (orientation:portrait) and (max-width:48rem){
-#sky-stage:fullscreen figure.sky,#sky-stage.big figure.sky{width:100%}
-#sky-stage:fullscreen figure.sky canvas,#sky-stage.big figure.sky canvas{aspect-ratio:auto;height:calc(100dvh - 13rem);min-height:12rem}
-#sky-stage:fullscreen .turn,#sky-stage.big .turn{display:block}}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
+html.big-on,html.big-on body{overflow:hidden;background:#071225}
+#sky-stage .turn{display:none;margin:.2rem 0 0;font-size:.9rem;color:#c9d3e3}
+@media (orientation:portrait) and (max-width:48rem){#sky-stage:fullscreen .turn,#sky-stage.big .turn{display:block}}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
 .seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left-width:0}button:disabled{opacity:.5;cursor:default}.vol{display:flex;gap:.5rem;align-items:center;font-weight:400}button[aria-pressed=true]{background:var(--green);border-color:var(--green)}`;
 
 // The "right now" card. The page script builds the same markup from /api/santa (keep the two in step).
@@ -65,7 +62,7 @@ export function page(r, { q, approx, site }) {
   const visit = v && !v.tooFar && v.text ? `<p><strong>Weather for his visit:</strong> ${esc(v.text)}. ${esc(v.sleigh)}</p>${v.white ? `<p><strong>White Christmas?</strong> ${esc(v.white)}</p>` : ""}`
     : v?.tooFar ? `<p>The forecast for his visit shows up within about two weeks of Christmas Eve.</p>` : "";
   const selfLink = `/?q=${encodeURIComponent(r.place.name)}`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Santa Tracker"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#071225">
 <title>Santa Tracker, with the weather | santa.gatewayy.net</title>
 <meta name="description" content="Follow Santa's sleigh on Christmas Eve, find out when he reaches your town, and check the weather for his visit. Written to work well with a screen reader.">
 <meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
@@ -160,6 +157,6 @@ ${new Date(r.you.eta).getTime() > Date.parse(r.at) ? `<h3>Bedtime reminder</h3><
   setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
 })();
 </script>
-<script src="/app.js?v=9" defer></script>
+<script src="/app.js?v=10" defer></script>
 </body></html>`;
 }

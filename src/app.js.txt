@@ -55,11 +55,12 @@
     const w = canvas.clientWidth || 600, h = canvas.clientHeight || 0;
     // Full screen on an upright phone (2026-12-25): the canvas is taller than 2:1. Zoom 1 then fills the height with
     // the usual latitudes and shows part of the world's width, centred on Santa even in Whole world.
-    tall = h > w * 0.6;
-    W = Math.round(w * dpr); H = tall ? Math.round(h * dpr) : Math.round(W / 2);
+    const full = !!(canvas.closest("#sky-stage.big") || document.fullscreenElement || document.webkitFullscreenElement);
+    W = Math.round(w * dpr); H = full && h ? Math.round(h * dpr) : Math.round(W / 2);
     canvas.width = W; canvas.height = H;
-    const z0 = H / (W / 2);
-    kx = (W / 360) * z0; ky = H / (TOP - BOTTOM);
+    const z0 = Math.max(1, H / (W / 2));
+    tall = z0 > 1.02;
+    kx = (W / 360) * z0; ky = Math.max(H, W / 2) / (TOP - BOTTOM);
     if (!landBits.length) { const l = L(); for (let row = 0; row < l.h; row++) for (let col = 0; col < l.w; col++) { const i = row * l.w + col; if ((parseInt(l.hex[i >> 2], 16) >> (3 - (i & 3))) & 1) landBits.push([90 - (row + 0.5) * l.step, -180 + (col + 0.5) * l.step]); } }
     // The whole-world picture is drawn once; zoomed views draw only the dots on screen each frame.
     land = document.createElement("canvas"); land.width = W; land.height = H;
