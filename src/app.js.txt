@@ -277,8 +277,19 @@
       }
     }
     if (detail && cam.zoom >= DETAIL_AT) cityLabels(labels);
-    ctx.strokeStyle = "rgba(255,200,120,.55)"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+    // The whole night's path stays as a faint line (Brett, 2026-12-25: "the line he draws as he flies isn't persistent"),
+    // with the last 14 stops brighter on top.
+    ctx.strokeStyle = "rgba(255,200,120,.22)"; ctx.lineWidth = 1 * dpr; ctx.beginPath();
     let prev = null;
+    for (let i = 0; i < done; i++) {
+      const x = SX(s[i].lon), y = SY(s[i].lat);
+      if (prev && Math.abs(x - prev.x) < W / 2) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      prev = { x, y };
+    }
+    if (done) { const x = SX(w.lon), y = SY(w.lat); if (prev && Math.abs(x - prev.x) < W / 2) ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,200,120,.55)"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+    prev = null;
     for (const p of [...s.slice(Math.max(0, done - 14), done), w]) {
       const x = SX(p.lon), y = SY(p.lat);
       if (prev && Math.abs(x - prev.x) < W / 2) ctx.lineTo(x, y); else ctx.moveTo(x, y);
