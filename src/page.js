@@ -34,7 +34,12 @@ figure.sky figcaption{margin-top:.4rem;font-weight:600}
 #sky-stage:fullscreen .sky-ctl,#sky-stage.big .sky-ctl{justify-content:center}
 #sky-stage:fullscreen button,#sky-stage.big button{background:#12203a;color:#eef2f8;border-color:#2a3b5c}
 #sky-stage:fullscreen button[aria-pressed=true],#sky-stage.big button[aria-pressed=true]{background:#ffd36b;color:#071225;border-color:#ffd36b}
-html.big-on,html.big-on body{overflow:hidden}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
+html.big-on,html.big-on body{overflow:hidden}
+#sky-stage .turn{display:none;margin:.2rem 0 0;font-size:.9rem;color:#b4bfd0;text-align:center}
+@media (orientation:portrait) and (max-width:48rem){
+#sky-stage:fullscreen figure.sky,#sky-stage.big figure.sky{width:100%}
+#sky-stage:fullscreen figure.sky canvas,#sky-stage.big figure.sky canvas{aspect-ratio:auto;height:calc(100dvh - 13rem);min-height:12rem}
+#sky-stage:fullscreen .turn,#sky-stage.big .turn{display:block}}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
 .seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left-width:0}button:disabled{opacity:.5;cursor:default}.vol{display:flex;gap:.5rem;align-items:center;font-weight:400}button[aria-pressed=true]{background:var(--green);border-color:var(--green)}`;
 
 // The "right now" card. The page script builds the same markup from /api/santa (keep the two in step).
@@ -83,6 +88,7 @@ ${adventSeason(r.at, r.place.tz) ? `<p><a href="/advent">Open the Workshop Adven
 <section id="sky-sec" aria-labelledby="sky-h" hidden data-tz="${esc(r.place.tz)}" data-year="${r.year}"${r.preview ? ` data-at="${esc(r.at)}"` : ""}>
 <h2 id="sky-h">Santa's sky map</h2>
 <div id="sky-stage"><figure class="sky"><canvas id="sky" aria-hidden="true"></canvas><figcaption id="sky-cap">Loading the map.</figcaption></figure>
+<p class="turn">Turn your phone sideways to see the whole world at once.</p>
 <div class="sky-ctl"><div class="seg" role="group" aria-label="Map view"><button type="button" id="cam-world" aria-pressed="true">Whole world</button><button type="button" id="cam-follow" aria-pressed="false">Follow Santa</button></div><div class="seg" role="group" aria-label="Zoom"><button type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div><button type="button" id="full">Full screen</button></div></div>
 <div class="sky-ctl"><button type="button" id="practice">Watch a practice flight</button><button type="button" id="radar-btn">Show weather radar</button></div>
 <p class="small" id="radar-cap"></p>
@@ -154,6 +160,6 @@ ${new Date(r.you.eta).getTime() > Date.parse(r.at) ? `<h3>Bedtime reminder</h3><
   setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
 })();
 </script>
-<script src="/app.js?v=8" defer></script>
+<script src="/app.js?v=9" defer></script>
 </body></html>`;
 }

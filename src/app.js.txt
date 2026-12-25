@@ -41,7 +41,7 @@
   // A camera over a flat world map: "Whole world" (zoom 1) or "Follow Santa" (zoomed in, keeps the sleigh in the
   // middle, like Follow ISS on iss.gatewayy.net). Longitudes wrap, so he can cross the date line in the middle.
   const TOP = 84, BOTTOM = -58, MIDLAT = (TOP + BOTTOM) / 2; // latitudes shown at zoom 1
-  let W = 0, H = 0, dpr = 1, land = null, kx = 1, ky = 1;
+  let W = 0, H = 0, dpr = 1, land = null, kx = 1, ky = 1, tall = false;
   const cam = { lon: 0, lat: MIDLAT, zoom: 1 }, goal = { zoom: 1 };
   let view = "world";
   const wrap = (d) => ((d + 540) % 360) - 180;
@@ -52,10 +52,14 @@
   const landBits = [];
   function size() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = canvas.clientWidth || 600;
-    W = Math.round(w * dpr); H = Math.round(W / 2);
+    const w = canvas.clientWidth || 600, h = canvas.clientHeight || 0;
+    // Full screen on an upright phone (2026-12-25): the canvas is taller than 2:1. Zoom 1 then fills the height with
+    // the usual latitudes and shows part of the world's width, centred on Santa even in Whole world.
+    tall = h > w * 0.6;
+    W = Math.round(w * dpr); H = tall ? Math.round(h * dpr) : Math.round(W / 2);
     canvas.width = W; canvas.height = H;
-    kx = W / 360; ky = H / (TOP - BOTTOM);
+    const z0 = H / (W / 2);
+    kx = (W / 360) * z0; ky = H / (TOP - BOTTOM);
     if (!landBits.length) { const l = L(); for (let row = 0; row < l.h; row++) for (let col = 0; col < l.w; col++) { const i = row * l.w + col; if ((parseInt(l.hex[i >> 2], 16) >> (3 - (i & 3))) & 1) landBits.push([90 - (row + 0.5) * l.step, -180 + (col + 0.5) * l.step]); } }
     // The whole-world picture is drawn once; zoomed views draw only the dots on screen each frame.
     land = document.createElement("canvas"); land.width = W; land.height = H;
@@ -237,7 +241,7 @@
     if (!R || !W) return;
     const w = where(t), s = R.stops;
     // camera: ease toward the sleigh (or the world view)
-    const tgt = view === "follow" ? { lon: w.lon, lat: Math.max(BOTTOM + 10, Math.min(TOP - 8, w.lat)) } : { lon: 0, lat: MIDLAT };
+    const tgt = view === "follow" ? { lon: w.lon, lat: Math.max(BOTTOM + 10, Math.min(TOP - 8, w.lat)) } : { lon: tall ? w.lon : 0, lat: MIDLAT };
     const ease = calm ? 1 : 0.12;
     cam.zoom += (goal.zoom - cam.zoom) * ease;
     if (Math.abs(goal.zoom - cam.zoom) < 0.01) cam.zoom = goal.zoom;
@@ -245,7 +249,7 @@
     const ce = view === "follow" ? (practice ? 0.6 : 0.25) : ease;
     if (Math.abs(wrap(tgt.lon - cam.lon)) * kx * cam.zoom > W * 0.6 || calm) { cam.lon = tgt.lon; cam.lat = tgt.lat; }
     else { cam.lon = wrap(cam.lon + wrap(tgt.lon - cam.lon) * ce); cam.lat += (tgt.lat - cam.lat) * ce; }
-    if (cam.zoom <= 1.001) { cam.zoom = 1; if (view === "world") { cam.lon = 0; cam.lat = MIDLAT; } }
+    if (cam.zoom <= 1.001) { cam.zoom = 1; if (view === "world" && !tall) { cam.lon = 0; cam.lat = MIDLAT; } }
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#040b1a"); g.addColorStop(1, "#132a52");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     for (const st of stars) { const a = calm ? 0.55 : 0.35 + 0.35 * Math.sin(frame / 40 + st.p); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(st.x * W, st.y * H * 0.95, st.r * dpr, st.r * dpr); }
