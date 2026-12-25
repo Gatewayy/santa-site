@@ -25,7 +25,16 @@ button{font:inherit;padding:.5rem 1rem;border-radius:8px;border:1px solid var(--
 footer.sf{margin-top:3rem;padding-bottom:2rem;border-top:1px solid var(--line)}footer.sf h2{font-size:1rem;color:var(--ink);margin:1.2rem 0 .2rem}
 .snow{letter-spacing:.3rem;color:var(--muted)}
 figure.sky{margin:.6rem 0}figure.sky canvas{display:block;width:100%;aspect-ratio:2/1;border-radius:12px;border:1px solid var(--line);background:#071225}
-figure.sky figcaption{margin-top:.4rem;font-weight:600}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
+figure.sky figcaption{margin-top:.4rem;font-weight:600}
+#sky-stage:fullscreen,#sky-stage.big{background:#071225;color:#eef2f8;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:max(.6rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) max(.6rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));overflow:auto}
+#sky-stage.big{position:fixed;inset:0;z-index:1000}
+#sky-stage:fullscreen figure.sky,#sky-stage.big figure.sky{margin:0;width:min(100%,calc((100dvh - 8.5rem) * 2))}
+#sky-stage:fullscreen figure.sky canvas,#sky-stage.big figure.sky canvas{border-color:#2a3b5c}
+#sky-stage:fullscreen figcaption,#sky-stage.big figcaption{text-align:center}
+#sky-stage:fullscreen .sky-ctl,#sky-stage.big .sky-ctl{justify-content:center}
+#sky-stage:fullscreen button,#sky-stage.big button{background:#12203a;color:#eef2f8;border-color:#2a3b5c}
+#sky-stage:fullscreen button[aria-pressed=true],#sky-stage.big button[aria-pressed=true]{background:#ffd36b;color:#071225;border-color:#ffd36b}
+html.big-on,html.big-on body{overflow:hidden}.sky-ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
 .seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left-width:0}button:disabled{opacity:.5;cursor:default}.vol{display:flex;gap:.5rem;align-items:center;font-weight:400}button[aria-pressed=true]{background:var(--green);border-color:var(--green)}`;
 
 // The "right now" card. The page script builds the same markup from /api/santa (keep the two in step).
@@ -73,8 +82,8 @@ ${adventSeason(r.at, r.place.tz) ? `<p><a href="/advent">Open the Workshop Adven
 
 <section id="sky-sec" aria-labelledby="sky-h" hidden data-tz="${esc(r.place.tz)}" data-year="${r.year}"${r.preview ? ` data-at="${esc(r.at)}"` : ""}>
 <h2 id="sky-h">Santa's sky map</h2>
-<figure class="sky"><canvas id="sky" aria-hidden="true"></canvas><figcaption id="sky-cap">Loading the map.</figcaption></figure>
-<div class="sky-ctl"><div class="seg" role="group" aria-label="Map view"><button type="button" id="cam-world" aria-pressed="true">Whole world</button><button type="button" id="cam-follow" aria-pressed="false">Follow Santa</button></div><div class="seg" role="group" aria-label="Zoom"><button type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div></div>
+<div id="sky-stage"><figure class="sky"><canvas id="sky" aria-hidden="true"></canvas><figcaption id="sky-cap">Loading the map.</figcaption></figure>
+<div class="sky-ctl"><div class="seg" role="group" aria-label="Map view"><button type="button" id="cam-world" aria-pressed="true">Whole world</button><button type="button" id="cam-follow" aria-pressed="false">Follow Santa</button></div><div class="seg" role="group" aria-label="Zoom"><button type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div><button type="button" id="full">Full screen</button></div></div>
 <div class="sky-ctl"><button type="button" id="practice">Watch a practice flight</button><button type="button" id="radar-btn">Show weather radar</button></div>
 <p class="small" id="radar-cap"></p>
 <h3 id="radio-h">North Pole Radio</h3>
@@ -145,6 +154,6 @@ ${new Date(r.you.eta).getTime() > Date.parse(r.at) ? `<h3>Bedtime reminder</h3><
   setInterval(() => { if (near()) { form.hidden = false; update(); } }, 60e3);
 })();
 </script>
-<script src="/app.js?v=7" defer></script>
+<script src="/app.js?v=8" defer></script>
 </body></html>`;
 }

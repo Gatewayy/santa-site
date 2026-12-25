@@ -281,7 +281,8 @@
     }
     ctx.stroke();
     const py = SY(90);
-    if (py > -20) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = `${12 * dpr}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("North Pole", SX(0), Math.max(14 * dpr, py + 14 * dpr)); }
+    // The pole sits 6 degrees above the top edge at zoom 1; a fixed -20 hid its label on big maps.
+    if (py > -7 * ky) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = `${12 * dpr}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("North Pole", SX(0), Math.max(14 * dpr, py + 14 * dpr)); }
     const x = SX(w.lon), y = SY(w.lat), size = Math.max(8, W / 70) * Math.min(2.4, Math.pow(cam.zoom, 0.35));
     const a = w.from || w.at || null, b = w.to || (w.at ? s[w.done] : null);
     if (a && b && Math.abs(wrap(b.lon - a.lon)) < 180 && (a.lat !== b.lat || a.lon !== b.lon)) lastAng = Math.atan2(SY(b.lat) - SY(a.lat), wrap(b.lon - a.lon) * kx);
@@ -556,11 +557,37 @@
     }, 20000);
   }
 
+  // ---- Full screen (Brett, 2026-12-25) -------------------------------------------------------------------------
+  // The map and its view controls fill the screen. iPhones allow real full screen only for video, so there the
+  // stage covers the window instead (Safari's own bars stay). Escape or the button again leaves it.
+  function fullScreen() {
+    const stage = $("sky-stage"), btn = $("full");
+    if (!stage || !btn) return;
+    const doc = document, real = !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
+    const fsEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
+    const isOn = () => fsEl() === stage || stage.classList.contains("big");
+    const refit = () => { requestAnimationFrame(() => { size(); if (calm) tick(); }); };
+    const label = () => { const on = isOn(); btn.textContent = on ? "Exit full screen" : "Full screen"; document.documentElement.classList.toggle("big-on", stage.classList.contains("big")); refit(); };
+    function enter() {
+      if (real) { const r = stage.requestFullscreen ? stage.requestFullscreen() : stage.webkitRequestFullscreen(); if (r && r.catch) r.catch(() => { stage.classList.add("big"); label(); }); }
+      else { stage.classList.add("big"); label(); }
+      btn.focus();
+    }
+    function leave() {
+      if (fsEl() === stage) (doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen());
+      stage.classList.remove("big"); label(); btn.focus();
+    }
+    btn.addEventListener("click", () => (isOn() ? leave() : enter()));
+    doc.addEventListener("fullscreenchange", label); doc.addEventListener("webkitfullscreenchange", label);
+    doc.addEventListener("keydown", (e) => { if (e.key === "Escape" && stage.classList.contains("big")) leave(); });
+  }
+
   // ---- Start ----------------------------------------------------------------------------------------------
   const year = sec.dataset.year;
   fetch(`/api/route?year=${year}`).then((r) => r.json()).then((d) => {
     R = { liftoff: Date.parse(d.liftoff), landing: Date.parse(d.landing), stops: d.stops.map(([t, lat, lon, place]) => ({ t: Date.parse(d.liftoff) + t * 1000, lat, lon, place })) };
     size(); loop();
     let rt = null; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(size, 150); });
+    fullScreen();
   }).catch(() => { cap.textContent = "The map couldn't load. Everything it shows is in the words above."; });
 })();
